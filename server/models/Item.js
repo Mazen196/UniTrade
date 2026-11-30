@@ -1,24 +1,56 @@
 const mongoose = require("mongoose");
 
-const CATEGORIES = ["Books", "Electronics", "Furniture", "Clothing", "Stationery", "Other"];
-const CONDITIONS = ["New", "Like new", "Good"];
-
 const itemSchema = new mongoose.Schema(
   {
-    title: { type: String, required: true, trim: true, minlength: 3 },
-    description: { type: String, default: "", trim: true },
-    price: { type: Number, required: true, min: 0 },
-    category: { type: String, enum: CATEGORIES, required: true },
-    condition: { type: String, enum: CONDITIONS, required: true },
-    images: { type: [String], default: [] }, // paths returned by POST /api/upload, e.g. "/uploads/xxxx.jpg"
-    owner: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-    isAvailable: { type: Boolean, default: true },
+    title: {
+      type: String,
+      required: [true, "عنوان الإعلان مطلوب"],
+      trim: true,
+      minlength: [3, "عنوان الإعلان يجب أن يكون 3 أحرف على الأقل"],
+    },
+    description: {
+      type: String,
+      required: [true, "وصف الإعلان مطلوب"],
+      trim: true,
+      minlength: [10, "وصف الإعلان يجب أن يكون 10 أحرف على الأقل"],
+    },
+    price: {
+      type: Number,
+      required: [true, "السعر مطلوب"],
+      min: [0, "السعر لا يمكن أن يكون سالبًا"],
+    },
+    category: {
+      type: String,
+      required: [true, "التصنيف مطلوب"],
+      trim: true,
+    },
+    condition: {
+      type: String,
+      required: [true, "حالة المنتج مطلوبة"],
+      trim: true,
+    },
+    imageUrl: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    status: {
+      type: String,
+      enum: ["available", "sold", "reserved", "unavailable"],
+      default: "available",
+    },
+    seller: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: [true, "البائع مطلوب"],
+    },
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+  }
 );
 
-const Item = mongoose.model("Item", itemSchema);
-Item.CATEGORIES = CATEGORIES;
-Item.CONDITIONS = CONDITIONS;
+// Text index للبحث في العنوان والوصف
+itemSchema.index({ title: "text", description: "text" });
 
-module.exports = Item;
+module.exports = mongoose.model("Item", itemSchema);
