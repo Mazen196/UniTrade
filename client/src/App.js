@@ -8,6 +8,7 @@ import Profile from "./pages/Profile";
 import AddItem from "./pages/AddItem";
 import EditItem from "./pages/EditItem";
 import MyItems from "./pages/MyItems";
+import Cart from "./pages/Cart";
 
 export default function App() {
   return (
@@ -19,10 +20,11 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
-          {/* مهم: /items/new لازم يفضل قبل /items/:id */}
+          {/* Keep /items/new before /items/:id */}
           <Route path="/items/new" element={<ProtectedRoute><AddItem /></ProtectedRoute>} />
           <Route path="/items/:id/edit" element={<ProtectedRoute><EditItem /></ProtectedRoute>} />
           <Route path="/my-items" element={<ProtectedRoute><MyItems /></ProtectedRoute>} />
+          <Route path="/cart" element={<ProtectedRoute><Cart /></ProtectedRoute>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
