@@ -173,7 +173,17 @@ export default function Home() {
             </form>
 
             {user ? (
-              <p className="welcome">Welcome back, {user.name.split(" ")[0]}!</p>
+              <div>
+                <p className="welcome">Welcome back, {user.name.split(" ")[0]}!</p>
+                <div className="hero-actions" style={{ marginTop: "12px" }}>
+                  <Link to="/items/new" className="btn btn-primary">
+                    + Post an item
+                  </Link>
+                  <Link to="/my-items" className="btn btn-outline">
+                    My items
+                  </Link>
+                </div>
+              </div>
             ) : (
               <div className="hero-actions">
                 <Link to="/register" className="btn btn-primary">
