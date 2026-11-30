@@ -1,0 +1,209 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { useCart } from "../context/CartContext";
+
+export default function Cart() {
+  const { cartItems, total, count, loading, error, removeFromCart, clearCart } = useCart();
+  const [busyId, setBusyId] = useState(null);
+  const [clearing, setClearing] = useState(false);
+  const [actionError, setActionError] = useState("");
+
+  const handleRemove = async (id) => {
+    setActionError("");
+    setBusyId(id);
+    const res = await removeFromCart(id);
+    if (!res?.ok && res?.error) setActionError(res.error);
+    setBusyId(null);
+  };
+
+  const handleClear = async () => {
+    setActionError("");
+    setClearing(true);
+    const res = await clearCart();
+    if (!res?.ok && res?.error) setActionError(res.error);
+    setClearing(false);
+  };
+
+  if (loading) {
+    return (
+      <section style={{ padding: "48px 0", textAlign: "center" }}>
+        <p>Loading your cart...</p>
+      </section>
+    );
+  }
+
+  if (error) {
+    return (
+      <section style={{ padding: "48px 0", textAlign: "center" }}>
+        <p style={{ color: "#dc2626", marginBottom: "12px" }}>{error}</p>
+        <Link
+          to="/"
+          style={{
+            background: "#0f172a",
+            color: "#fff",
+            padding: "10px 18px",
+            borderRadius: "8px",
+            textDecoration: "none",
+            fontWeight: 600,
+            display: "inline-block",
+          }}
+        >
+          Back to Home
+        </Link>
+      </section>
+    );
+  }
+
+  if (!cartItems.length) {
+    return (
+      <section style={{ padding: "56px 0", textAlign: "center" }}>
+        <h2 style={{ marginBottom: "8px" }}>Your cart is empty</h2>
+        <p style={{ color: "#64748b", marginBottom: "20px" }}>
+          Browse items from students on campus and add what you need.
+        </p>
+        <Link
+          to="/"
+          style={{
+            background: "#f97316",
+            color: "#fff",
+            padding: "10px 20px",
+            borderRadius: "8px",
+            textDecoration: "none",
+            fontWeight: 600,
+          }}
+        >
+          Explore Items
+        </Link>
+      </section>
+    );
+  }
+
+  return (
+    <section style={{ padding: "36px 0" }}>
+      <h1 style={{ marginBottom: "24px" }}>Shopping Cart</h1>
+
+      {actionError && (
+        <p style={{ color: "#dc2626", marginBottom: "16px" }}>{actionError}</p>
+      )}
+
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+          gap: "24px",
+          alignItems: "start",
+        }}
+      >
+        {/* قائمة العناصر */}
+        <div style={{ display: "flex", flexDirection: "column", gap: "14px", gridColumn: "span 2" }}>
+          {cartItems.map((item) => (
+            <div
+              key={item.id}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "16px",
+                padding: "14px",
+                borderRadius: "10px",
+                border: "1px solid #e2e8f0",
+                background: "#fff",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
+                <img
+                  src={item.image || "https://via.placeholder.com/80x80?text=Item"}
+                  alt={item.title}
+                  style={{
+                    width: "76px",
+                    height: "76px",
+                    objectFit: "cover",
+                    borderRadius: "8px",
+                    background: "#f1f5f9",
+                  }}
+                />
+                <div>
+                  <h3 style={{ margin: "0 0 6px", fontSize: "1.05rem" }}>{item.title}</h3>
+                  <p style={{ margin: 0, color: "#0f172a", fontWeight: 600 }}>
+                    ${item.price.toFixed(2)}
+                    {item.quantity > 1 && (
+                      <span style={{ color: "#64748b", fontWeight: 400, marginLeft: "8px" }}>
+                        × {item.quantity}
+                      </span>
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={busyId === item.id}
+                onClick={() => handleRemove(item.id)}
+                style={{
+                  background: "#fee2e2",
+                  color: "#b91c1c",
+                  border: "none",
+                  borderRadius: "8px",
+                  padding: "8px 14px",
+                  cursor: "pointer",
+                  fontWeight: 600,
+                }}
+              >
+                {busyId === item.id ? "Removing..." : "Remove"}
+              </button>
+            </div>
+          ))}
+        </div>
+
+        {/* كارت الملخص */}
+        <aside
+          style={{
+            padding: "20px",
+            borderRadius: "12px",
+            border: "1px solid #e2e8f0",
+            background: "#fff",
+          }}
+        >
+          <h2 style={{ marginTop: 0, marginBottom: "16px", fontSize: "1.2rem" }}>Order Summary</h2>
+
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "10px" }}>
+            <span style={{ color: "#64748b" }}>Total Items</span>
+            <strong>{count}</strong>
+          </div>
+
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              paddingTop: "12px",
+              marginBottom: "20px",
+              borderTop: "1px solid #e2e8f0",
+              fontSize: "1.1rem",
+            }}
+          >
+            <strong>Total</strong>
+            <strong>${total.toFixed(2)}</strong>
+          </div>
+
+          <button
+            type="button"
+            disabled={clearing}
+            onClick={handleClear}
+            style={{
+              width: "100%",
+              background: "#0f172a",
+              color: "#fff",
+              border: "none",
+              borderRadius: "8px",
+              padding: "10px 16px",
+              cursor: "pointer",
+              fontWeight: 600,
+            }}
+          >
+            {clearing ? "Clearing..." : "Clear cart"}
+          </button>
+        </aside>
+      </div>
+    </section>
+  );
+}
