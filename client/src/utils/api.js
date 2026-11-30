@@ -24,3 +24,26 @@ export async function api(path, { method = "GET", body } = {}) {
   if (!res.ok) throw new Error(data.message || "Something went wrong");
   return data;
 }
+export async function uploadImage(file) {
+  const formData = new FormData();
+  formData.append("image", file);
+
+  const headers = {};
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  let res;
+  try {
+    res = await fetch(`${API_URL}/upload`, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
+  } catch {
+    throw new Error("Cannot reach the server. Is it running?");
+  }
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || "Image upload failed");
+  return data;
+}
