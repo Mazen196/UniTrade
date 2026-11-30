@@ -30,3 +30,24 @@ export const validatePhone = (v) => {
   if (!/^\+?\d{10,13}$/.test(v)) return "Enter a valid phone number (10-13 digits)";
   return "";
 };
+export const validateTitle = (v) => {
+  const s = String(v ?? "").trim();
+  if (!s) return "Title is required";
+  if (s.length < 3) return "Title must be at least 3 characters";
+  if (s.length > 100) return "Title must be at most 100 characters";
+  return "";
+};
+
+export const validateDescription = (v) => {
+  const s = String(v ?? "").trim();
+  if (!s) return "Description is required";
+  if (s.length < 10) return "Description must be at least 10 characters";
+  return "";
+};
+
+export const validatePrice = (v) => {
+  if (v === "" || v === null || v === undefined) return "Price is required";
+  const num = Number(v);
+  if (Number.isNaN(num) || num < 0) return "Enter a valid price (0 or more)";
+  return "";
+};
