@@ -10,7 +10,6 @@ const {
   deleteItem,
 } = require("../controllers/itemController");
 
-// عدّلي المسار واسم الـ middleware حسب ملف الـ auth في مشروعكم
 const protect = require("../middleware/auth");
 // ترتيب مهم: /mine لازم يتعرّف قبل /:id
 router.get("/", getItems);
