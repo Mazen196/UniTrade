@@ -11,7 +11,7 @@ const {
 } = require("../controllers/itemController");
 
 const protect = require("../middleware/auth");
-// ترتيب مهم: /mine لازم يتعرّف قبل /:id
+// /mine must come before /:id
 router.get("/", getItems);
 router.get("/mine", protect, getMyItems);
 router.get("/:id", getItemById);

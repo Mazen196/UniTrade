@@ -4,23 +4,16 @@ const { getItemReviewStats } = require("../utils/reviewStats");
 const Review = require("../models/Review");
 const Cart = require("../models/Cart");
 
-// Placeholder لحد ما دالة شخص 3 تجهز
-// لو دالة شخص 3 جاهزة، استبدليها هنا بحيث ترجع { averageRating, reviewsCount }
-async function getItemRatingStats(itemId) {
-  return {
-    averageRating: 0,
-    reviewsCount: 0,
-  };
-}
 
-// Helper لإرفاق التقييمات مع إعلان واحد أو قائمة إعلانات
+
+// Helper: attach rating stats to one item or a list of items
 async function attachRatingStats(itemDoc) {
   const item = itemDoc.toObject ? itemDoc.toObject() : itemDoc;
   const stats = await getItemReviewStats(item._id);
   return { ...item, averageRating: stats.average, reviewsCount: stats.count };
 }
 
-// @desc    جلب الإعلانات المتاحة مع الفلترة والبحث والترتيب والـ pagination
+// @desc   Get available items with filtering, search, sorting and pagination
 // @route   GET /api/items
 // @access  Public
 exports.getItems = async (req, res) => {
@@ -67,7 +60,6 @@ exports.getItems = async (req, res) => {
     const limitNum = Math.max(parseInt(limit, 10) || 12, 1);
     const skip = (pageNum - 1) * limitNum;
 
-    // تحديد الترتيب
     let sortOption = { createdAt: -1 };
     if (sort) {
       switch (sort) {
@@ -84,8 +76,8 @@ exports.getItems = async (req, res) => {
           sortOption = { createdAt: -1 };
           break;
         default:
-          // دعم صيغة مثل price أو -createdAt
-          if (sort.startsWith("-")) {
+
+        if (sort.startsWith("-")) {
             sortOption = { [sort.substring(1)]: -1 };
           } else {
             sortOption = { [sort]: 1 };
@@ -127,13 +119,13 @@ exports.getItems = async (req, res) => {
   } catch (error) {
     return res.status(500).json({
       success: false,
-      message: "حدث خطأ أثناء جلب الإعلانات",
+      message: "An error occurred while fetching items",
       error: error.message,
     });
   }
 };
 
-// @desc    جلب إعلانات المستخدم الحالي
+// @desc   get current user's items
 // @route   GET /api/items/mine
 // @access  Private
 exports.getMyItems = async (req, res) => {
@@ -157,13 +149,12 @@ exports.getMyItems = async (req, res) => {
   } catch (error) {
     return res.status(500).json({
       success: false,
-      message: "حدث خطأ أثناء جلب إعلاناتك",
-      error: error.message,
+      message: "An error occurred while fetching items",
     });
   }
 };
 
-// @desc    جلب تفاصيل إعلان واحد
+// @desc    // @desc   Get single item details
 // @route   GET /api/items/:id
 // @access  Public
 exports.getItemById = async (req, res) => {
@@ -173,7 +164,7 @@ exports.getItemById = async (req, res) => {
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(404).json({
         success: false,
-        message: "الإعلان غير موجود",
+        message: "Item not found",
       });
     }
 
@@ -182,7 +173,7 @@ exports.getItemById = async (req, res) => {
     if (!item) {
       return res.status(404).json({
         success: false,
-        message: "الإعلان غير موجود",
+        message: "Item not found",
       });
     }
     const itemWithRating = await attachRatingStats(item);
@@ -195,13 +186,13 @@ exports.getItemById = async (req, res) => {
   } catch (error) {
     return res.status(500).json({
       success: false,
-      message: "حدث خطأ أثناء جلب الإعلان",
+      message: "An error occurred while fetching items",
       error: error.message,
     });
   }
 };
 
-// @desc    إنشاء إعلان جديد
+// @desc    create new Item
 // @route   POST /api/items
 // @access  Private
 exports.createItem = async (req, res) => {
@@ -210,8 +201,8 @@ exports.createItem = async (req, res) => {
     const { title, description, price, category, condition, imageUrl, status } =
       req.body;
 
-    // نتجاهل أي seller مبعوت في الـ body ونعتمد req.user فقط
-    const newItem = await Item.create({
+
+      const newItem = await Item.create({
       title,
       description,
       price,
@@ -227,7 +218,7 @@ exports.createItem = async (req, res) => {
 
     return res.status(201).json({
       success: true,
-      message: "تم إنشاء الإعلان بنجاح",
+      message: "Item created successfully",
       data: itemWithRating,
       item: itemWithRating,
     });
@@ -242,14 +233,14 @@ exports.createItem = async (req, res) => {
 
     return res.status(500).json({
       success: false,
-      message: "حدث خطأ أثناء إنشاء الإعلان",
+      message: "An error occurred while creating items",
       error: error.message,
     });
   }
 };
 
-// @desc    تعديل إعلان (لصاحب الإعلان فقط)
-// @route   PUT /api/items/:id
+// @desc   Update an item (owner only)
+// // @route   PUT /api/items/:id
 // @access  Private
 exports.updateItem = async (req, res) => {
   try {
@@ -259,7 +250,7 @@ exports.updateItem = async (req, res) => {
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(404).json({
         success: false,
-        message: "الإعلان غير موجود",
+        message: "Item not found",
       });
     }
 
@@ -268,19 +259,19 @@ exports.updateItem = async (req, res) => {
     if (!item) {
       return res.status(404).json({
         success: false,
-        message: "الإعلان غير موجود",
+        message: "Item not found",
       });
     }
 
     if (item.seller.toString() !== userId.toString()) {
       return res.status(403).json({
         success: false,
-        message: "غير مسموح لك بتعديل هذا الإعلان لأنك لست صاحبه",
+        message: "Not allowed: you are not the owner of this item",
       });
     }
 
-    // منع تعديل seller من الـ body
-    const allowedFields = [
+// Prevent updating the seller from the request body
+     const allowedFields = [
       "title",
       "description",
       "price",
@@ -302,7 +293,7 @@ exports.updateItem = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: "تم تعديل الإعلان بنجاح",
+      message: "Item updated successfully",
       data: itemWithRating,
       item: itemWithRating,
     });
@@ -317,13 +308,13 @@ exports.updateItem = async (req, res) => {
 
     return res.status(500).json({
       success: false,
-      message: "حدث خطأ أثناء تعديل الإعلان",
+      message: "An error occurred while updating items",
       error: error.message,
     });
   }
 };
 
-// @desc    حذف إعلان (لصاحب الإعلان فقط)
+// @desc   delete an item (owner only)
 // @route   DELETE /api/items/:id
 // @access  Private
 exports.deleteItem = async (req, res) => {
@@ -334,7 +325,7 @@ exports.deleteItem = async (req, res) => {
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(404).json({
         success: false,
-        message: "الإعلان غير موجود",
+        message: "Item not found",
       });
     }
 
@@ -343,14 +334,14 @@ exports.deleteItem = async (req, res) => {
     if (!item) {
       return res.status(404).json({
         success: false,
-        message: "الإعلان غير موجود",
+        message: "Item not found",
       });
     }
 
     if (item.seller.toString() !== userId.toString()) {
       return res.status(403).json({
         success: false,
-        message: "غير مسموح لك بحذف هذا الإعلان لأنك لست صاحبه",
+        message: "Not allowed to delete: you are not the owner of this item",
       });
     }
 
@@ -360,12 +351,12 @@ exports.deleteItem = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: "تم حذف الإعلان بنجاح",
+      message: "Item deleted successfully",
     });
   } catch (error) {
     return res.status(500).json({
       success: false,
-      message: "حدث خطأ أثناء حذف الإعلان",
+      message: "An error occurred while deleting items",
       error: error.message,
     });
   }

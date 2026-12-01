@@ -4,29 +4,29 @@ const itemSchema = new mongoose.Schema(
   {
     title: {
       type: String,
-      required: [true, "عنوان الإعلان مطلوب"],
+      required: [true, "Item title is required"],
       trim: true,
-      minlength: [3, "عنوان الإعلان يجب أن يكون 3 أحرف على الأقل"],
+      minlength: [3, "Title must be at least 3 characters"],
     },
     description: {
       type: String,
-      required: [true, "وصف الإعلان مطلوب"],
+      required: [true, "Item description is required"],
       trim: true,
-      minlength: [10, "وصف الإعلان يجب أن يكون 10 أحرف على الأقل"],
+      minlength: [10, "Description must be at least 10 characters"],
     },
     price: {
       type: Number,
-      required: [true, "السعر مطلوب"],
-      min: [0, "السعر لا يمكن أن يكون سالبًا"],
+      required: [true, "Price is required"],
+      min: [0, "Price cannot be negative"],
     },
     category: {
       type: String,
-      required: [true, "التصنيف مطلوب"],
+      required: [true, "Category is required"],
       trim: true,
     },
     condition: {
       type: String,
-      required: [true, "حالة المنتج مطلوبة"],
+      required: [true, "Item condition is required"],
       trim: true,
     },
     imageUrl: {
@@ -42,7 +42,7 @@ const itemSchema = new mongoose.Schema(
     seller: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: [true, "البائع مطلوب"],
+      required: [true, "Seller is required"],
     },
   },
   {
@@ -50,7 +50,6 @@ const itemSchema = new mongoose.Schema(
   }
 );
 
-// Text index للبحث في العنوان والوصف
 itemSchema.index({ title: "text", description: "text" });
 
 module.exports = mongoose.model("Item", itemSchema);
