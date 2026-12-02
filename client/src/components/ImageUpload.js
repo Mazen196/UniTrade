@@ -4,12 +4,30 @@ import { API_URL } from "../utils/api";
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_SIZE = 5 * 1024 * 1024; // 5MB
 
+function getBackendOrigin() {
+  const configuredOrigin = (API_URL || "").replace(/\/api\/?$/, "").trim();
+  const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(configuredOrigin);
+
+  if (configuredOrigin && !isLocalhost) {
+    return configuredOrigin;
+  }
+
+  if (typeof window !== "undefined") {
+    const { protocol, hostname } = window.location;
+    if (hostname && hostname !== "localhost" && hostname !== "127.0.0.1") {
+      return `${protocol}//${hostname}:5000`;
+    }
+  }
+
+  return configuredOrigin || "http://localhost:5000";
+}
+
 export function resolveImageUrl(url) {
   if (!url) return "";
   if (url.startsWith("http") || url.startsWith("blob:") || url.startsWith("data:")) {
     return url;
   }
-  const origin = API_URL.replace(/\/api\/?$/, "");
+  const origin = getBackendOrigin();
   return `${origin}${url.startsWith("/") ? "" : "/"}${url}`;
 }
 
