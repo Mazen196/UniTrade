@@ -9,7 +9,7 @@ const connectDB = require("./config/db");
 const app = express();
 
 app.use(cors({ origin: process.env.CLIENT_URL || "http://localhost:3000" }));
-app.use(express.json());
+app.use(express.json({ limit: "10mb" }));
 
 app.get("/api/health", (req, res) => res.json({ status: "ok", time: new Date() }));
 app.use("/api/auth", require("./routes/authRoutes"));
