@@ -3,7 +3,7 @@ import Field from "./Field";
 import ImageUpload from "./ImageUpload";
 import { validateTitle, validateDescription, validatePrice } from "../utils/validators";
 
-const CATEGORIES = ["Textbooks", "Electronics", "Supplies", "Furniture", "Clothing", "Other"];
+const CATEGORIES = ["Books", "Electronics", "Furniture", "Clothing", "Stationery", "Other"];
 const CONDITIONS = ["New", "Like New", "Good", "Fair"];
 
 const selectStyle = {

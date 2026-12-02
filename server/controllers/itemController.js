@@ -1,6 +1,9 @@
 const mongoose = require("mongoose");
 const Item = require("../models/Item");
 const { getItemReviewStats } = require("../utils/reviewStats");
+
+// Makes user text safe to use inside a regex (so "(" or "[" will not crash the search)
+const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const Review = require("../models/Review");
 const Cart = require("../models/Cart");
 
@@ -32,7 +35,7 @@ exports.getItems = async (req, res) => {
     const filter = { status: "available" };
 
     if (category) {
-      filter.category = { regex: "^" + category + "", $options: "i" };
+      filter.category = { $regex: "^" + escapeRegex(category) + "$", $options: "i" };
     }
 
     if (condition) {
@@ -51,8 +54,8 @@ exports.getItems = async (req, res) => {
 
     if (search && search.trim() !== "") {
       filter.$or = [
-        { title: { $regex: search.trim(), $options: "i" } },
-        { description: { $regex: search.trim(), $options: "i" } },
+        { title: { $regex: escapeRegex(search.trim()), $options: "i" } },
+        { description: { $regex: escapeRegex(search.trim()), $options: "i" } },
       ];
     }
 

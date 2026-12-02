@@ -12,6 +12,7 @@ const publicUser = (u) => ({
   phone: u.phone,
   faculty: u.faculty,
   bio: u.bio,
+  avatar: u.avatar,
   role: u.role,
 });
 
@@ -59,7 +60,7 @@ exports.me = (req, res) => res.json({ user: publicUser(req.user) });
 // PUT /api/auth/me   (protected) - update profile
 exports.updateMe = async (req, res) => {
   try {
-    const { name, phone, faculty, bio } = req.body;
+    const { name, phone, faculty, bio, avatar } = req.body;
     if (name !== undefined && name.trim().length < 3) return res.status(400).json({ message: "Name must be at least 3 characters" });
     if (phone && !/^\+?\d{10,13}$/.test(phone)) return res.status(400).json({ message: "Enter a valid phone number" });
 
@@ -68,6 +69,7 @@ exports.updateMe = async (req, res) => {
     if (phone !== undefined) changes.phone = phone;
     if (faculty !== undefined) changes.faculty = faculty;
     if (bio !== undefined) changes.bio = bio;
+    if (avatar !== undefined) changes.avatar = avatar;
 
     const user = await User.findByIdAndUpdate(req.user._id, changes, { new: true });
     res.json({ user: publicUser(user) });

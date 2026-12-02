@@ -24,8 +24,8 @@ exports.addToCart = async (req, res) => {
 
     const item = await Item.findById(itemId);
     if (!item) return res.status(404).json({ message: "Item not found" });
-    if (!item.isAvailable) return res.status(400).json({ message: "This item is no longer available" });
-    if (item.owner.toString() === req.user._id.toString()) {
+    if (item.status !== "available") return res.status(400).json({ message: "This item is no longer available" });
+    if (item.seller.toString() === req.user._id.toString()) {
       return res.status(403).json({ message: "You can't add your own listing to the cart" });
     }
 

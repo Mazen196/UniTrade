@@ -49,7 +49,7 @@ export default function Items() {
     if (value) next.set(key, value);
     else next.delete(key);
 
-    next.set("page", "1");
+    if (key !== "page") next.set("page", "1");
     setSearchParams(next);
   }
 
@@ -110,7 +110,9 @@ export default function Items() {
           <option value="">All Categories</option>
           <option value="Books">Books</option>
           <option value="Electronics">Electronics</option>
-          <option value="Supplies">Supplies</option>
+          <option value="Furniture">Furniture</option>
+          <option value="Clothing">Clothing</option>
+          <option value="Stationery">Stationery</option>
           <option value="Other">Other</option>
         </select>
 

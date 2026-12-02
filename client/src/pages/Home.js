@@ -3,14 +3,15 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { api } from "../utils/api";
+import { itemImage, imgFallback } from "../utils/image";
 
 const CATEGORIES = [
-  { name: "Books", slug: "books", code: "B", countText: "120+ items" },
-  { name: "Electronics", slug: "electronics", code: "E", countText: "85+ items" },
-  { name: "Furniture", slug: "furniture", code: "F", countText: "40+ items" },
-  { name: "Clothing", slug: "clothing", code: "C", countText: "65+ items" },
-  { name: "Stationery", slug: "stationery", code: "S", countText: "50+ items" },
-  { name: "Other", slug: "other", code: "O", countText: "30+ items" },
+  { name: "Books", icon: "📚" },
+  { name: "Electronics", icon: "🔌" },
+  { name: "Furniture", icon: "🛋️" },
+  { name: "Clothing", icon: "👕" },
+  { name: "Stationery", icon: "✏️" },
+  { name: "Other", icon: "📦" },
 ];
 
 const HOW_IT_WORKS = [
@@ -44,34 +45,31 @@ function TempItemCard({ item, onAdd, adding }) {
   const condition = item.condition || "GOOD";
   const sellerName =
     item.seller?.name || item.owner?.name || item.sellerName || "Campus Student";
-  const image =
-    item.image ||
-    (Array.isArray(item.images) ? item.images[0] : "") ||
-    "https://via.placeholder.com/320x220?text=UniTrade";
+  const navigate = useNavigate();
 
   return (
-    <div className="figma-item-card">
+    <div className="figma-item-card" onClick={() => navigate(`/items/${id}`)}>
       <div className="figma-item-img-wrap">
-        <img src={image} alt={title} className="figma-item-img" />
+        <img src={itemImage(item)} alt={title} className="figma-item-img" onError={imgFallback} />
         <span className="figma-item-badge">{String(condition).toUpperCase()}</span>
       </div>
 
       <div className="figma-item-body">
         <span className="figma-item-cat">{category}</span>
         <h3 className="figma-item-title">{title}</h3>
-        <p className="figma-item-price">${price.toFixed(0)}</p>
+        <p className="figma-item-price">{price.toFixed(0)} EGP</p>
 
         <div className="figma-item-footer">
           <div className="figma-seller-info">
             <span className="figma-seller-name">{sellerName}</span>
-            <span className="figma-stars">★★★★★</span>
+            <span className="figma-stars">{item.reviewsCount ? `★ ${Number(item.averageRating).toFixed(1)}` : "New"}</span>
           </div>
 
           <button
             type="button"
             className="figma-cart-btn"
             disabled={adding === id}
-            onClick={() => onAdd(item)}
+            onClick={(e) => { e.stopPropagation(); onAdd(item); }}
             title="Add to cart"
             aria-label={`Add ${title} to cart`}
           >
@@ -196,7 +194,7 @@ export default function Home() {
             )}
 
             <p className="figma-trust-note">
-              4,200+ students buying and selling safely on campus
+              Students buying and selling safely on campus
             </p>
           </div>
 
@@ -206,7 +204,7 @@ export default function Home() {
               <div className="figma-stack-book b2" />
               <div className="figma-stack-book b3" />
               <div className="figma-mini-card c-top">Campus Essentials</div>
-              <div className="figma-mini-card c-bottom">$42</div>
+              <div className="figma-mini-card c-bottom">42 EGP</div>
             </div>
           </div>
         </div>
@@ -221,13 +219,13 @@ export default function Home() {
           <div className="figma-categories-row">
             {CATEGORIES.map((cat) => (
               <Link
-                key={cat.slug}
-                to={`/items?category=${encodeURIComponent(cat.slug)}`}
+                key={cat.name}
+                to={`/items?category=${encodeURIComponent(cat.name)}`}
                 className="figma-cat-card"
               >
-                <span className="figma-cat-icon">{cat.code}</span>
+                <span className="figma-cat-icon">{cat.icon}</span>
                 <span className="figma-cat-title">{cat.name}</span>
-                <span className="figma-cat-sub">{cat.countText}</span>
+                <span className="figma-cat-sub">Browse →</span>
               </Link>
             ))}
           </div>

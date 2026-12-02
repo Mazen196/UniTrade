@@ -1,10 +1,13 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Field from "../components/Field";
 import { useAuth } from "../context/AuthContext";
+import { uploadImage } from "../utils/api";
+import { resolveImageUrl } from "../utils/image";
 import { validateName, validatePhone } from "../utils/validators";
 
 export default function Profile() {
   const { user, updateProfile } = useAuth();
+  const fileRef = useRef(null);
   const [form, setForm] = useState({
     name: user.name,
     phone: user.phone || "",
@@ -14,6 +17,7 @@ export default function Profile() {
   const [touched, setTouched] = useState({});
   const [saved, setSaved] = useState(false);
   const [serverError, setServerError] = useState("");
+  const [uploading, setUploading] = useState(false);
 
   const errors = { name: validateName(form.name), phone: validatePhone(form.phone) };
   const hasErrors = Object.values(errors).some(Boolean);
@@ -38,12 +42,50 @@ export default function Profile() {
     }
   };
 
+  // Upload the picture, then save its link on the user in the database
+  const handleAvatar = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setSaved(false);
+    setServerError("");
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      return setServerError("Profile picture must be JPG, PNG or WEBP");
+    }
+    if (file.size > 5 * 1024 * 1024) return setServerError("Profile picture must be under 5MB");
+    try {
+      setUploading(true);
+      const { imageUrl } = await uploadImage(file);
+      const result = await updateProfile({ avatar: imageUrl });
+      if (result.ok) setSaved(true);
+      else setServerError(result.error);
+    } catch (err) {
+      setServerError(err.message || "Could not upload picture");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const removeAvatar = async () => {
+    const result = await updateProfile({ avatar: "" });
+    if (!result.ok) setServerError(result.error);
+  };
+
   const initials = user.name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase();
 
   return (
     <div className="profile-wrap">
       <aside className="profile-side">
-        <div className="avatar">{initials}</div>
+        <div className="avatar avatar-big">
+          {user.avatar ? <img src={resolveImageUrl(user.avatar)} alt={user.name} /> : initials}
+        </div>
+        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={handleAvatar} />
+        <button type="button" className="btn btn-primary btn-sm avatar-btn" disabled={uploading} onClick={() => fileRef.current.click()}>
+          {uploading ? "Uploading..." : user.avatar ? "Change photo" : "Upload photo"}
+        </button>
+        {user.avatar && !uploading && (
+          <button type="button" className="avatar-remove" onClick={removeAvatar}>Remove photo</button>
+        )}
         <h3>{user.name}</h3>
         <p>{user.email}</p>
         <span className="badge">Student</span>

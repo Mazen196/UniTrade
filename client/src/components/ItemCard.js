@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import StarRating from "./StarRating";
 import { api } from "../utils/api";
+import { itemImage, imgFallback } from "../utils/image";
 
 export default function ItemCard({ item, onCartChange }) {
   const navigate = useNavigate();
@@ -9,7 +10,6 @@ export default function ItemCard({ item, onCartChange }) {
   const [message, setMessage] = useState("");
 
   const id = item._id || item.id;
-  const image = item.image || item.imageUrl || item.images?.[0];
   const seller = item.seller?.name || item.sellerName || "Student seller";
   const rating = item.averageRating || item.rating || 0;
   const reviewsCount = item.reviewsCount || item.reviewCount || 0;
@@ -17,16 +17,11 @@ export default function ItemCard({ item, onCartChange }) {
   async function handleAddToCart(event) {
     event.stopPropagation();
     setMessage("");
-
     if (!id) return;
-
     try {
       setAdding(true);
-      await api("/cart", {
-        method: "POST",
-        body: { itemId: id },
-      });
-      setMessage("Added to cart");
+      await api("/cart", { method: "POST", body: { itemId: id } });
+      setMessage("Added to cart ✓");
       if (onCartChange) onCartChange(item);
     } catch (error) {
       setMessage(error.message || "Could not add item to cart");
@@ -35,36 +30,28 @@ export default function ItemCard({ item, onCartChange }) {
     }
   }
 
+  const open = () => navigate(`/items/${id}`);
+
   return (
     <article
       className="item-card"
-      onClick={() => navigate(`/items/${id}`)}
-      role="button"
+      onClick={open}
+      role="link"
       tabIndex={0}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") navigate(`/items/${id}`);
-      }}
+      onKeyDown={(e) => e.key === "Enter" && open()}
     >
       <div className="item-card-image">
-        {image ? (
-          <img src={image} alt={item.title || "Item"} />
-        ) : (
-          <div className="item-card-placeholder">No image</div>
-        )}
+        <img src={itemImage(item)} alt={item.title || "Item"} onError={imgFallback} />
+        {item.condition && <span className="item-card-badge">{item.condition}</span>}
       </div>
 
       <div className="item-card-content">
-        <div className="item-card-top">
-          <span className="item-category">{item.category || "Other"}</span>
-          <strong className="item-price">
-            {item.price !== undefined ? `${item.price} EGP` : "Price unavailable"}
-          </strong>
-        </div>
-
+        <span className="item-category">{item.category || "Other"}</span>
         <h3>{item.title || "Untitled item"}</h3>
-
-        <p className="item-card-seller">Sold by {seller}</p>
-
+        <strong className="item-price">
+          {item.price !== undefined ? `${item.price} EGP` : "Price unavailable"}
+        </strong>
+        <p className="item-card-seller">by {seller}</p>
         <StarRating rating={rating} count={reviewsCount} size="small" />
 
         <button
@@ -75,7 +62,6 @@ export default function ItemCard({ item, onCartChange }) {
         >
           {adding ? "Adding..." : "Add to Cart"}
         </button>
-
         {message && <p className="item-card-message">{message}</p>}
       </div>
     </article>

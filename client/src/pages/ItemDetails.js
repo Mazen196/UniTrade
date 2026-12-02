@@ -4,6 +4,7 @@ import { api } from "../utils/api";
 import { useAuth } from "../context/AuthContext";
 import StarRating from "../components/StarRating";
 import Reviews from "../components/Reviews";
+import { itemImage, imgFallback } from "../utils/image";
 
 export default function ItemDetails() {
   const { id } = useParams();
@@ -18,12 +19,10 @@ export default function ItemDetails() {
 
   useEffect(() => {
     let active = true;
-
     async function loadItem() {
       try {
         setLoading(true);
         setError("");
-
         const data = await api(`/items/${id}`);
         if (active) setItem(data.item || data);
       } catch (err) {
@@ -32,46 +31,41 @@ export default function ItemDetails() {
         if (active) setLoading(false);
       }
     }
-
     loadItem();
-
     return () => {
       active = false;
     };
   }, [id]);
 
-  if (loading) {
-    return <main className="container page-section">Loading item...</main>;
-  }
+  if (loading) return <div className="page-section"><p className="state-message">Loading item...</p></div>;
 
   if (error || !item) {
     return (
-      <main className="container page-section">
-        <h1>404 - Item Not Found</h1>
-        <p>{error || "This item does not exist."}</p>
-        <Link to="/items">Back to items</Link>
-      </main>
+      <div className="page-section">
+        <div className="empty-box">
+          <h2>Item not found</h2>
+          <p>{error || "This item does not exist."}</p>
+          <Link to="/items" className="btn btn-primary">Back to items</Link>
+        </div>
+      </div>
     );
   }
 
-  const sellerId = item.seller?._id || item.seller?.id || item.sellerId;
-  const userId = user?._id || user?.id;
-  const isOwner = sellerId && userId && sellerId === userId;
-
-  const image = item.image || item.imageUrl || item.images?.[0];
-  const sellerName = item.seller?.name || item.sellerName || "Student seller";
+  const sellerId = String(item.seller?._id || item.seller?.id || item.seller || "");
+  const userId = String(user?._id || user?.id || "");
+  const isOwner = !!sellerId && !!userId && sellerId === userId;
+  const sellerName = item.seller?.name || "Student seller";
+  const isSold = item.status === "sold";
+  const avg = Number(item.averageRating || item.rating || 0);
+  const cnt = item.reviewsCount || item.reviewCount || 0;
 
   async function handleAddToCart() {
+    if (!user) return navigate("/login");
     try {
       setAdding(true);
       setMessage("");
-
-      await api("/cart", {
-        method: "POST",
-        body: { itemId: id },
-      });
-
-      setMessage("Item added to cart.");
+      await api("/cart", { method: "POST", body: { itemId: id } });
+      setMessage("Item added to cart ✓");
     } catch (err) {
       setMessage(err.message || "Could not add item to cart");
     } finally {
@@ -80,26 +74,30 @@ export default function ItemDetails() {
   }
 
   async function handleDelete() {
-    const confirmed = window.confirm("Are you sure you want to delete this item?");
-    if (!confirmed) return;
-
+    if (!window.confirm("Are you sure you want to delete this item?")) return;
     try {
       await api(`/items/${id}`, { method: "DELETE" });
-      navigate("/items");
+      navigate("/my-items");
     } catch (err) {
       setMessage(err.message || "Could not delete item");
     }
   }
 
+  // Reviews component tells us the fresh average after any add/delete
+  function handleStats({ average, count }) {
+    setItem((prev) => (prev ? { ...prev, averageRating: average, reviewsCount: count } : prev));
+  }
+
   return (
-    <main className="container page-section">
+    <div className="page-section">
+      <p className="breadcrumb">
+        <Link to="/items">Browse</Link> / <span>{item.category || "Item"}</span>
+      </p>
+
       <div className="item-details">
         <div className="item-details-image">
-          {image ? (
-            <img src={image} alt={item.title} />
-          ) : (
-            <div className="item-card-placeholder">No image available</div>
-          )}
+          <img src={itemImage(item)} alt={item.title} onError={imgFallback} />
+          {isSold && <span className="sold-ribbon">SOLD</span>}
         </div>
 
         <div className="item-details-info">
@@ -109,43 +107,31 @@ export default function ItemDetails() {
           </div>
 
           <h1>{item.title}</h1>
+          <strong className="details-price">{item.price} EGP</strong>
 
-          <strong className="details-price">
-            {item.price} EGP
-          </strong>
+          <div className="details-rating">
+            <StarRating rating={avg} count={cnt} />
+            {cnt > 0 && <span className="rating-out-of">{avg.toFixed(1)} / 5</span>}
+          </div>
 
-          <StarRating
-            rating={item.averageRating || item.rating || 0}
-            count={item.reviewsCount || item.reviewCount || 0}
-          />
-
-          <p className="item-description">
-            {item.description || "No description available."}
-          </p>
+          <p className="item-description">{item.description || "No description available."}</p>
 
           <div className="seller-card">
-            <h3>Seller</h3>
-            <p>{sellerName}</p>
-            <p>{item.seller?.faculty || ""}</p>
+            <div className="seller-avatar">{sellerName[0]?.toUpperCase()}</div>
+            <div>
+              <strong>{sellerName}</strong>
+              <p>{item.seller?.faculty || "University student"}</p>
+            </div>
           </div>
 
           {isOwner ? (
             <div className="owner-actions">
-              <Link className="btn btn-primary" to={`/items/${id}/edit`}>
-                Edit Item
-              </Link>
-
-              <button className="btn-delete" onClick={handleDelete}>
-                Delete Item
-              </button>
+              <Link className="btn btn-primary" to={`/items/${id}/edit`}>Edit item</Link>
+              <button className="btn-delete" onClick={handleDelete}>Delete item</button>
             </div>
           ) : (
-            <button
-              className="btn btn-primary"
-              onClick={handleAddToCart}
-              disabled={adding}
-            >
-              {adding ? "Adding..." : "Add to Cart"}
+            <button className="btn btn-primary btn-wide" onClick={handleAddToCart} disabled={adding || isSold}>
+              {isSold ? "Sold" : adding ? "Adding..." : "Add to Cart"}
             </button>
           )}
 
@@ -153,7 +139,7 @@ export default function ItemDetails() {
         </div>
       </div>
 
-      <Reviews itemId={id} />
-    </main>
+      <Reviews itemId={id} sellerId={sellerId} onStats={handleStats} />
+    </div>
   );
 }

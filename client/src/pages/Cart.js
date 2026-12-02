@@ -1,12 +1,19 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useCart } from "../context/CartContext";
+import { resolveImageUrl, PLACEHOLDER, imgFallback } from "../utils/image";
 
 export default function Cart() {
-  const { cartItems, total, count, loading, error, removeFromCart, clearCart } = useCart();
+  const { cartItems, total, count, loading, error, removeFromCart, clearCart, refreshCart } = useCart();
   const [busyId, setBusyId] = useState(null);
   const [clearing, setClearing] = useState(false);
   const [actionError, setActionError] = useState("");
+
+  // Always show a fresh cart when the page opens (no manual refresh needed)
+  useEffect(() => {
+    refreshCart();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleRemove = async (id) => {
     setActionError("");
@@ -112,7 +119,8 @@ export default function Cart() {
             >
               <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
                 <img
-                  src={item.image || "https://via.placeholder.com/80x80?text=Item"}
+                  src={resolveImageUrl(item.image) || PLACEHOLDER}
+                  onError={imgFallback}
                   alt={item.title}
                   style={{
                     width: "76px",
@@ -125,7 +133,7 @@ export default function Cart() {
                 <div>
                   <h3 style={{ margin: "0 0 6px", fontSize: "1.05rem" }}>{item.title}</h3>
                   <p style={{ margin: 0, color: "#0f172a", fontWeight: 600 }}>
-                    ${item.price.toFixed(2)}
+                    {item.price.toFixed(2)} EGP
                     {item.quantity > 1 && (
                       <span style={{ color: "#64748b", fontWeight: 400, marginLeft: "8px" }}>
                         × {item.quantity}
@@ -182,7 +190,7 @@ export default function Cart() {
             }}
           >
             <strong>Total</strong>
-            <strong>${total.toFixed(2)}</strong>
+            <strong>{total.toFixed(2)} EGP</strong>
           </div>
 
           <button

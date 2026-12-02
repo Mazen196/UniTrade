@@ -1,14 +1,31 @@
 import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../utils/api";
 import { useAuth } from "../context/AuthContext";
-import StarRating from "./StarRating";
-import { Link } from "react-router-dom";
 
-export default function Reviews({ itemId }) {
+// Read-only stars
+function Stars({ value, size = 16 }) {
+  const rounded = Math.round(Number(value) || 0);
+  return (
+    <span aria-label={`${rounded} out of 5`} style={{ display: "inline-flex", gap: 2 }}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <span key={n} style={{ fontSize: size, lineHeight: 1, color: n <= rounded ? "#f59e0b" : "#d6d3cd" }}>
+          ★
+        </span>
+      ))}
+    </span>
+  );
+}
+
+export default function Reviews({ itemId, sellerId, onStats }) {
   const { user } = useAuth();
+  const userId = String(user?.id || user?._id || "");
 
   const [reviews, setReviews] = useState([]);
-  const [rating, setRating] = useState(5);
+  const [average, setAverage] = useState(0);
+  const [count, setCount] = useState(0);
+  const [rating, setRating] = useState(0);
+  const [hover, setHover] = useState(0);
   const [comment, setComment] = useState("");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -17,11 +34,20 @@ export default function Reviews({ itemId }) {
 
   async function loadReviews() {
     try {
-      setLoading(true);
-      setError("");
-
       const data = await api(`/items/${itemId}/reviews`);
-      setReviews(Array.isArray(data) ? data : data.reviews || []);
+      const list = Array.isArray(data) ? data : data.reviews || [];
+      const avg =
+        typeof data?.average === "number"
+          ? data.average
+          : list.length
+          ? list.reduce((s, r) => s + Number(r.rating || 0), 0) / list.length
+          : 0;
+      const cnt = typeof data?.count === "number" ? data.count : list.length;
+
+      setReviews(list);
+      setAverage(avg);
+      setCount(cnt);
+      if (onStats) onStats({ average: avg, count: cnt });
     } catch (err) {
       setError(err.message || "Could not load reviews");
     } finally {
@@ -30,37 +56,38 @@ export default function Reviews({ itemId }) {
   }
 
   useEffect(() => {
+    setLoading(true);
     loadReviews();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemId]);
 
-  const averageRating = reviews.length
-    ? reviews.reduce((sum, review) => sum + Number(review.rating || 0), 0) / reviews.length
-    : 0;
+  const isMine = (review) => {
+    const authorId = String(review.author?.id || review.author?._id || "");
+    return !!authorId && !!userId && authorId === userId;
+  };
+
+  const myReview = reviews.find(isMine);
+  const isOwner = !!sellerId && !!userId && String(sellerId) === userId;
 
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
     setMessage("");
 
-    if (!comment.trim()) {
-      setError("Please write a comment.");
+    if (!rating) {
+      setError("Please choose a star rating (1 to 5).");
       return;
     }
 
     try {
       setSubmitting(true);
-
       await api(`/items/${itemId}/reviews`, {
         method: "POST",
-        body: {
-          rating,
-          comment: comment.trim(),
-        },
+        body: { rating, comment: comment.trim() },
       });
-
       setComment("");
-      setRating(5);
-      setMessage("Your review was added.");
+      setRating(0);
+      setMessage("Thanks! Your review was added.");
       await loadReviews();
     } catch (err) {
       setError(err.message || "Could not submit your review");
@@ -72,12 +99,8 @@ export default function Reviews({ itemId }) {
   async function handleDelete(reviewId) {
     setError("");
     setMessage("");
-
     try {
-      await api(`/reviews/${reviewId}`, {
-        method: "DELETE",
-      });
-
+      await api(`/reviews/${reviewId}`, { method: "DELETE" });
       setMessage("Review deleted.");
       await loadReviews();
     } catch (err) {
@@ -85,19 +108,21 @@ export default function Reviews({ itemId }) {
     }
   }
 
-  function isMyReview(review) {
-    const reviewUserId = review.user?._id || review.user?.id || review.userId;
-    const currentUserId = user?._id || user?.id;
-    return reviewUserId && currentUserId && reviewUserId === currentUserId;
-  }
-
   return (
     <section className="reviews-section">
-      <h2>Reviews</h2>
+      <h2>Ratings & Reviews</h2>
 
       <div className="reviews-summary">
-        <StarRating rating={averageRating} count={reviews.length} />
-        <span>{reviews.length} review(s)</span>
+        {count > 0 ? (
+          <>
+            <span className="avg-number">{Number(average).toFixed(1)}</span>
+            <span className="avg-out-of">/ 5</span>
+            <Stars value={average} size={22} />
+            <span>({count} {count === 1 ? "review" : "reviews"})</span>
+          </>
+        ) : (
+          <span>No ratings yet</span>
+        )}
       </div>
 
       {error && <p className="state-error">{error}</p>}
@@ -106,25 +131,23 @@ export default function Reviews({ itemId }) {
       {loading ? (
         <p className="state-message">Loading reviews...</p>
       ) : reviews.length === 0 ? (
-        <p className="state-message">No reviews yet.</p>
+        <p className="state-message">No reviews yet. Be the first to review this item.</p>
       ) : (
         <div className="reviews-list">
           {reviews.map((review) => (
-            <article className="review-card" key={review._id || review.id}>
+            <article className="review-card" key={review.id || review._id}>
               <div className="review-header">
-                <strong>
-                  {review.user?.name || review.userName || "Student"}
-                </strong>
-                <StarRating rating={review.rating} size="small" />
+                <strong>{review.author?.name || "Student"}</strong>
+                <Stars value={review.rating} size={15} />
               </div>
 
-              <p>{review.comment}</p>
+              {review.comment && <p>{review.comment}</p>}
 
-              {isMyReview(review) && (
+              {isMine(review) && (
                 <button
                   type="button"
                   className="btn-delete"
-                  onClick={() => handleDelete(review._id || review.id)}
+                  onClick={() => handleDelete(review.id || review._id)}
                 >
                   Delete my review
                 </button>
@@ -141,19 +164,39 @@ export default function Reviews({ itemId }) {
           <p>
             <Link to="/login">Login to write a review</Link>
           </p>
+        ) : isOwner ? (
+          <p className="state-message">You can't review your own listing.</p>
+        ) : myReview ? (
+          <p className="state-message">
+            You already reviewed this item. Delete your review above if you want to write a new one.
+          </p>
         ) : (
           <form onSubmit={handleSubmit} className="review-form">
             <label>Your rating</label>
-            <StarRating rating={rating} onChange={setRating} />
+            <div className="star-picker" onMouseLeave={() => setHover(0)}>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  className={`star-pick ${n <= (hover || rating) ? "on" : ""}`}
+                  onMouseEnter={() => setHover(n)}
+                  onClick={() => setRating(n)}
+                  aria-label={`${n} star${n > 1 ? "s" : ""}`}
+                >
+                  ★
+                </button>
+              ))}
+              <span className="star-pick-text">{rating ? `${rating} / 5` : "Select a rating"}</span>
+            </div>
 
-            <label htmlFor="review-comment">Your comment</label>
+            <label htmlFor="review-comment">Your comment (optional)</label>
             <textarea
               id="review-comment"
               value={comment}
               onChange={(e) => setComment(e.target.value)}
               placeholder="Share your experience..."
               rows="4"
-              required
+              maxLength={500}
             />
 
             <button type="submit" disabled={submitting}>
