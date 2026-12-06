@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useRef, useState } from "react";
 import Field from "../components/Field";
 import { useAuth } from "../context/AuthContext";
@@ -89,6 +90,7 @@ export default function Profile() {
         <h3>{user.name}</h3>
         <p>{user.email}</p>
         <span className="badge">Student</span>
+        <Link to={`/users/${user.id}`} className="avatar-remove">View my public profile</Link>
       </aside>
       <section className="profile-main">
         <h2>My profile</h2>

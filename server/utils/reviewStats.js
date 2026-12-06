@@ -1,12 +1,14 @@
 const mongoose = require("mongoose");
 const Review = require("../models/Review");
 
-// Returns { average, count } for one item's reviews.
-// average is rounded to 1 decimal place; both are 0 when the item has no reviews yet.
-async function getItemReviewStats(itemId) {
+// Returns { average, count } for one seller's reviews.
+// average is rounded to 1 decimal place; both are 0 when the seller has no reviews yet.
+async function getSellerReviewStats(sellerId) {
+  if (!sellerId || !mongoose.Types.ObjectId.isValid(sellerId)) return { average: 0, count: 0 };
+
   const result = await Review.aggregate([
-    { $match: { item: new mongoose.Types.ObjectId(itemId) } },
-    { $group: { _id: "$item", average: { $avg: "$rating" }, count: { $sum: 1 } } },
+    { $match: { seller: new mongoose.Types.ObjectId(sellerId) } },
+    { $group: { _id: "$seller", average: { $avg: "$rating" }, count: { $sum: 1 } } },
   ]);
 
   if (result.length === 0) return { average: 0, count: 0 };
@@ -17,4 +19,4 @@ async function getItemReviewStats(itemId) {
   };
 }
 
-module.exports = { getItemReviewStats };
+module.exports = { getSellerReviewStats };

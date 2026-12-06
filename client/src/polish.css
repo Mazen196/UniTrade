@@ -199,3 +199,47 @@
   .figma-categories-row { grid-template-columns: repeat(2, 1fr); }
   .items-grid { grid-template-columns: repeat(2, 1fr); gap: 12px; }
 }
+/* ===== seller profile, requests, buy actions ===== */
+.seller-header { display: flex; gap: 24px; align-items: center; background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 26px; margin-bottom: 26px; flex-wrap: wrap; }
+.seller-header-avatar { width: 110px; height: 110px; border-radius: 50%; background: var(--ink); color: #fff; display: flex; align-items: center; justify-content: center; font-family: Georgia, serif; font-size: 38px; font-weight: 700; overflow: hidden; flex-shrink: 0; }
+.seller-header-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.seller-header-info { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.seller-header-info h1 { font-family: Georgia, serif; margin: 0; font-size: 30px; }
+.seller-meta { color: var(--muted); margin: 0; }
+.seller-bio { margin: 0; color: #374151; max-width: 560px; line-height: 1.6; }
+.seller-rating-row { display: flex; align-items: center; gap: 12px; }
+.seller-avg { font-weight: 700; color: var(--ink); }
+.seller-items-title { font-family: Georgia, serif; margin: 30px 0 14px; }
+.review-meta { font-size: 13px; color: var(--muted); }
+.seller-card-link { color: inherit; text-decoration: none; transition: border-color .15s; }
+.seller-card-link:hover { border-color: var(--accent); }
+.buy-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.buy-actions .btn { flex: 1; min-width: 150px; padding: 13px; font-size: 16px; }
+.request-box { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; background: var(--cream); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+.plain-textarea { width: 100%; padding: 11px 13px; border: 1.5px solid var(--line); border-radius: 8px; font-family: inherit; font-size: 15px; resize: vertical; background: #fff; margin: 10px 0 4px; }
+.plain-textarea:focus { outline: none; border-color: var(--accent); }
+.tabs { display: flex; gap: 8px; border-bottom: 2px solid var(--line); margin: 14px 0 22px; }
+.tab { background: none; border: 0; padding: 10px 20px; font-size: 16px; font-weight: 600; color: var(--muted); cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; }
+.tab.active { color: var(--ink); border-bottom-color: var(--accent); }
+.tab-badge { background: var(--accent); color: #fff; border-radius: 999px; font-size: 12px; padding: 2px 8px; margin-left: 8px; }
+.req-list { display: flex; flex-direction: column; gap: 14px; }
+.req-card { display: flex; gap: 16px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+.req-img { width: 110px; height: 90px; border-radius: 10px; overflow: hidden; background: #f3eee6; flex-shrink: 0; display: block; }
+.req-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.req-body { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.req-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.req-title { font-weight: 700; font-size: 17px; color: var(--ink); }
+.req-price { font-family: Georgia, serif; font-weight: 700; color: var(--accent-dark); }
+.req-who { margin: 0; color: var(--muted); font-size: 14px; }
+.req-message { margin: 2px 0; color: #374151; font-style: italic; }
+.req-actions { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+.req-note { color: var(--muted); font-size: 14px; }
+.req-status { font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 999px; text-transform: capitalize; }
+.req-status.pending { background: #fef3c7; color: #92400e; }
+.req-status.accepted { background: #dcfce7; color: #166534; }
+.req-status.rejected { background: #fee2e2; color: var(--danger); }
+/* search box above the latest items */
+.latest-search { margin: 0 0 26px; max-width: none; border: 1.5px solid var(--line); box-shadow: 0 2px 10px rgba(17,24,39,.06); }
+
+/* keep the navbar visible while scrolling */
+.navbar { position: sticky; top: 0; z-index: 50; }

@@ -44,6 +44,7 @@ const itemSchema = new mongoose.Schema(
       ref: "User",
       required: [true, "Seller is required"],
     },
+        buyer: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
   },
   {
     timestamps: true,

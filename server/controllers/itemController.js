@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
 const Item = require("../models/Item");
-const { getItemReviewStats } = require("../utils/reviewStats");
+const { getSellerReviewStats } = require("../utils/reviewStats");
 
 // Makes user text safe to use inside a regex (so "(" or "[" will not crash the search)
 const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -12,7 +12,9 @@ const Cart = require("../models/Cart");
 // Helper: attach rating stats to one item or a list of items
 async function attachRatingStats(itemDoc) {
   const item = itemDoc.toObject ? itemDoc.toObject() : itemDoc;
-  const stats = await getItemReviewStats(item._id);
+  // rating now belongs to the SELLER, not the item
+  const sellerId = item.seller?._id || item.seller;
+  const stats = await getSellerReviewStats(sellerId);
   return { ...item, averageRating: stats.average, reviewsCount: stats.count };
 }
 
@@ -347,8 +349,13 @@ exports.deleteItem = async (req, res) => {
         message: "Not allowed to delete: you are not the owner of this item",
       });
     }
+        if (item.status === "sold") {
+      return res.status(400).json({
+        success: false,
+        message: "Sold items can't be deleted",
+      });
+    }
 
-    await Review.deleteMany({ item: item._id });
     await Cart.updateMany({}, { $pull: { items: item._id } });
     await item.deleteOne();
 

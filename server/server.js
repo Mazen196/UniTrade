@@ -39,6 +39,8 @@ app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 app.use("/api/upload", require("./routes/uploadRoutes"));
 app.use("/api", require("./routes/reviewRoutes"));
 app.use("/api/cart", require("./routes/cartRoutes"));
+app.use("/api/users", require("./routes/userRoutes"));
+app.use("/api/requests", require("./routes/requestRoutes"));
 app.use("/api/items", require("./routes/itemRoutes"));
 app.use((req, res) => res.status(404).json({ message: "Route not found" }));
 

@@ -23,17 +23,18 @@ export default function Navbar() {
 
       <div className="nav-links">
         <NavLink to="/" end>Home</NavLink>
-        <NavLink to="/items" end>Browse</NavLink>
+        <NavLink to="/items">Browse</NavLink>
         {user ? (
           <>
             <NavLink to="/my-items">My Items</NavLink>
+            <NavLink to="/requests">Requests</NavLink>
             <NavLink to="/cart" className="cart-link">
               Cart
               <span className="cart-badge">{count}</span>
             </NavLink>
-            <NavLink to="/profile" className="nav-avatar" title="My profile">
+            <Link to="/profile" className="nav-avatar" title="My profile">
               {user.avatar ? <img src={resolveImageUrl(user.avatar)} alt="" /> : initials}
-            </NavLink>
+            </Link>
             <button className="btn btn-outline" onClick={handleLogout}>
               Logout
             </button>

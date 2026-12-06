@@ -245,6 +245,16 @@ export default function Home() {
             </Link>
           </div>
 
+            <form className="figma-search-box latest-search" onSubmit={handleSearchSubmit}>
+            <input
+              type="text"
+              placeholder="Search items..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="Search items"
+            />
+            <button type="submit">Search</button>
+          </form>
           {toastMsg && <div className="figma-toast">{toastMsg}</div>}
 
           {loadingItems && <p className="figma-muted">Loading latest items...</p>}

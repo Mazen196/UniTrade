@@ -12,6 +12,8 @@ import Cart from "./pages/Cart";
 import Items from "./pages/Items";
 import Search from "./pages/Search";
 import ItemDetails from "./pages/ItemDetails";
+import SellerProfile from "./pages/SellerProfile";
+import Requests from "./pages/Requests";
 import "./polish.css";
 
 export default function App() {
@@ -24,6 +26,8 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+          <Route path="/users/:id" element={<SellerProfile />} />
+          <Route path="/requests" element={<ProtectedRoute><Requests /></ProtectedRoute>} />
           <Route path="/items" element={<Items />} />
           <Route path="/search" element={<Search />} />
           {/* Keep /items/new before /items/:id */}
@@ -32,6 +36,7 @@ export default function App() {
           <Route path="/items/:id" element={<ItemDetails />} />
           <Route path="/my-items" element={<ProtectedRoute><MyItems /></ProtectedRoute>} />
           <Route path="/cart" element={<ProtectedRoute><Cart /></ProtectedRoute>} />
+          <Route path="/sell" element={<Navigate to="/items/new" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
