@@ -4,14 +4,46 @@ import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { api } from "../utils/api";
 import { itemImage, imgFallback } from "../utils/image";
+import { ScrollReveal } from "../components/MotionEffects";
+import SkeletonGrid from "../components/SkeletonCard";
 
 const CATEGORIES = [
-  { name: "Books", icon: "📚" },
-  { name: "Electronics", icon: "🔌" },
-  { name: "Furniture", icon: "🛋️" },
-  { name: "Clothing", icon: "👕" },
-  { name: "Stationery", icon: "✏️" },
-  { name: "Other", icon: "📦" },
+  {
+    name: "Books",
+    image: "https://images.unsplash.com/photo-1702024145550-8e13d8861b72?auto=format&fit=crop&fm=jpg&ixid=NHwxMjA3fDA%3D&ixlib=rb-4.1.0&q=60&w=900",
+    alt: "A curated stack of books",
+    source: "https://unsplash.com/photos/a-stack-of-books-sitting-on-top-of-a-table-bgt3VPnbYBU",
+  },
+  {
+    name: "Electronics",
+    image: "https://images.unsplash.com/photo-1636462061046-33ffdc7a0993?auto=format&fit=crop&fm=jpg&w=900&q=80",
+    alt: "Laptop, headphones and personal electronics",
+    source: "https://unsplash.com/",
+  },
+  {
+    name: "Furniture",
+    image: "https://inspiration.ethnicraft.com/hs-fs/hubfs/Blackbird_desk_Bok_chair_Barrow_lounge_chair_Ethnicraft.jpg?height=900&name=Blackbird_desk_Bok_chair_Barrow_lounge_chair_Ethnicraft.jpg&width=900",
+    alt: "Modern desk and chair in a bright workspace",
+    source: "https://inspiration.ethnicraft.com/en/how-to-style-your-home-office",
+  },
+  {
+    name: "Clothing",
+    image: "https://www.dailylook.com/images/stylequiz/longquiz/Casual_112024.jpg",
+    alt: "Neatly arranged casual clothing and accessories",
+    source: "https://www.dailylook.com/style-profile",
+  },
+  {
+    name: "Stationery",
+    image: "https://images.unsplash.com/photo-1513542789411-b6a5d4f31634?auto=format&fit=crop&w=900&q=80",
+    alt: "Notebooks, pens and stationery essentials on a desk",
+    source: "https://unsplash.com/",
+  },
+  {
+    name: "Other",
+    image: "https://www.homekeepstudio.com/cdn/shop/files/secondhand_vintage_sustainability.png?v=1759681589&width=900",
+    alt: "A selection of secondhand home goods and accessories",
+    source: "https://www.homekeepstudio.com/pages/sustainability-1",
+  },
 ];
 
 const HOW_IT_WORKS = [
@@ -150,7 +182,7 @@ export default function Home() {
       {/* Full-bleed Dark Hero */}
       <section className="figma-hero-full">
         <div className="figma-hero-inner">
-          <div className="figma-hero-left">
+          <ScrollReveal direction="left" className="figma-hero-left">
             <p className="kicker">CAMPUS MARKETPLACE</p>
             <h1>
               Buy and sell with students <span>on your campus.</span>
@@ -158,17 +190,6 @@ export default function Home() {
             <p className="lead">
               Textbooks, electronics and supplies - all in one place, with ratings you can trust.
             </p>
-
-            <form className="figma-search-box" onSubmit={handleSearchSubmit}>
-              <input
-                type="text"
-                placeholder="What are you looking for?"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                aria-label="What are you looking for?"
-              />
-              <button type="submit">Search</button>
-            </form>
 
             {user ? (
               <div>
@@ -196,68 +217,88 @@ export default function Home() {
             <p className="figma-trust-note">
               Students buying and selling safely on campus
             </p>
-          </div>
+          </ScrollReveal>
 
-          <div className="figma-hero-right" aria-hidden="true">
-            <div className="figma-hero-circle">
+          <ScrollReveal direction="zoom" delay={120} className="figma-hero-right">
+            <div className="figma-hero-circle" aria-hidden="true">
               <div className="figma-stack-book b1" />
               <div className="figma-stack-book b2" />
               <div className="figma-stack-book b3" />
               <div className="figma-mini-card c-top">Campus Essentials</div>
               <div className="figma-mini-card c-bottom">42 EGP</div>
             </div>
-          </div>
+          </ScrollReveal>
         </div>
       </section>
 
       {/* Shop by category */}
       <section className="figma-band figma-band-cream">
         <div className="figma-band-inner">
-          <p className="figma-tag">EXPLORE</p>
-          <h2 className="figma-heading">Shop by category</h2>
+          <ScrollReveal direction="up">
+            <p className="figma-tag">EXPLORE</p>
+            <h2 className="figma-heading">Shop by category</h2>
+          </ScrollReveal>
 
-          <div className="figma-categories-row">
-            {CATEGORIES.map((cat) => (
-              <Link
-                key={cat.name}
-                to={`/items?category=${encodeURIComponent(cat.name)}`}
-                className="figma-cat-card"
-              >
-                <span className="figma-cat-icon">{cat.icon}</span>
-                <span className="figma-cat-title">{cat.name}</span>
-                <span className="figma-cat-sub">Browse →</span>
-              </Link>
-            ))}
-          </div>
+          <ScrollReveal direction="up" delay={100}>
+            <div className="figma-categories-row">
+              {CATEGORIES.map((cat) => (
+                <Link
+                  key={cat.name}
+                  to={`/items?category=${encodeURIComponent(cat.name)}`}
+                  className="figma-cat-card"
+                >
+                  <span className="figma-cat-image-wrap">
+                    <img
+                      className="figma-cat-image"
+                      src={cat.image}
+                      alt={cat.alt}
+                      loading="lazy"
+                      decoding="async"
+                      onError={(event) => {
+                        event.currentTarget.style.visibility = "hidden";
+                      }}
+                    />
+                  </span>
+                  <div className="figma-cat-info">
+                    <span className="figma-cat-title">{cat.name}</span>
+                    <span className="figma-cat-sub">Browse →</span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </ScrollReveal>
         </div>
       </section>
 
       {/* Latest items */}
       <section className="figma-band figma-band-white">
         <div className="figma-band-inner">
-          <div className="figma-latest-top">
-            <div>
-              <p className="figma-tag">FRESH FINDS</p>
-              <h2 className="figma-heading">Latest items</h2>
+          <ScrollReveal direction="up">
+            <div className="figma-latest-top">
+              <div>
+                <p className="figma-tag">FRESH FINDS</p>
+                <h2 className="figma-heading">Latest items</h2>
+              </div>
+              <Link to="/items" className="figma-view-link">
+                View all &gt;
+              </Link>
             </div>
-            <Link to="/items" className="figma-view-link">
-              View all &gt;
-            </Link>
-          </div>
 
             <form className="figma-search-box latest-search" onSubmit={handleSearchSubmit}>
-            <input
-              type="text"
-              placeholder="Search items..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="Search items"
-            />
-            <button type="submit">Search</button>
-          </form>
+              <input
+                type="text"
+                placeholder="Search items..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Search items"
+              />
+              <button type="submit">Search</button>
+            </form>
+          </ScrollReveal>
+
           {toastMsg && <div className="figma-toast">{toastMsg}</div>}
 
-          {loadingItems && <p className="figma-muted">Loading latest items...</p>}
+          {loadingItems && <SkeletonGrid count={4} />}
 
           {!loadingItems && itemsError && (
             <p className="figma-error">{itemsError}</p>
@@ -270,12 +311,17 @@ export default function Home() {
           {!loadingItems && !itemsError && latestItems.length > 0 && (
             <div className="figma-items-grid">
               {latestItems.map((item, index) => (
-                <TempItemCard
+                <ScrollReveal
                   key={item._id || item.id || index}
-                  item={item}
-                  onAdd={handleAddToCart}
-                  adding={addingId}
-                />
+                  direction="up"
+                  delay={(index % 4) * 90}
+                >
+                  <TempItemCard
+                    item={item}
+                    onAdd={handleAddToCart}
+                    adding={addingId}
+                  />
+                </ScrollReveal>
               ))}
             </div>
           )}
@@ -285,19 +331,23 @@ export default function Home() {
       {/* How UniTrade works */}
       <section className="figma-band figma-band-cream">
         <div className="figma-band-inner">
-          <p className="figma-tag figma-center">SIMPLE &amp; LOCAL</p>
-          <h2 className="figma-heading figma-center">How UniTrade works</h2>
-          <p className="figma-how-desc">
-            No shipping, no fees, no fuss. Just students helping students.
-          </p>
+          <ScrollReveal direction="up">
+            <p className="figma-tag figma-center">SIMPLE &amp; LOCAL</p>
+            <h2 className="figma-heading figma-center">How UniTrade works</h2>
+            <p className="figma-how-desc">
+              No shipping, no fees, no fuss. Just students helping students.
+            </p>
+          </ScrollReveal>
 
           <div className="figma-steps-wrap">
-            {HOW_IT_WORKS.map((item) => (
-              <div key={item.step} className="figma-step-item">
-                <div className="figma-step-circle">{item.step}</div>
-                <h3 className="figma-step-title">{item.title}</h3>
-                <p className="figma-step-desc">{item.desc}</p>
-              </div>
+            {HOW_IT_WORKS.map((item, idx) => (
+              <ScrollReveal key={item.step} direction="up" delay={idx * 110}>
+                <div className="figma-step-item">
+                  <div className="figma-step-circle">{item.step}</div>
+                  <h3 className="figma-step-title">{item.title}</h3>
+                  <p className="figma-step-desc">{item.desc}</p>
+                </div>
+              </ScrollReveal>
             ))}
           </div>
         </div>

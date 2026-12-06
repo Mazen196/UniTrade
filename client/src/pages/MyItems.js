@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import SkeletonGrid from "../components/SkeletonCard";
 import { api } from "../utils/api";
 import { itemImage, imgFallback } from "../utils/image";
 
@@ -47,7 +48,13 @@ export default function MyItems() {
     }
   };
 
-  if (loading) return <div className="page-section"><p className="state-message">Loading your items...</p></div>;
+  if (loading) {
+    return (
+      <div className="page-section">
+        <SkeletonGrid count={4} />
+      </div>
+    );
+  }
 
   const available = items.filter((i) => i.status !== "sold").length;
 

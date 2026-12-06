@@ -21,3 +21,8 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# Local environment configuration (never commit machine-specific URLs)
+.env
+.env.*
+!.env.example
