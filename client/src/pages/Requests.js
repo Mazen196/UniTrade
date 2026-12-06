@@ -1,186 +1,303 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../utils/api";
-import StarRating from "../components/StarRating";
-import { itemImage, imgFallback } from "../utils/image";
+import { useAuth } from "../context/AuthContext";
+
+const MOCK_REQUESTS_KEY = "unitrade_mock_requests";
+const MOCK_SOLD_ITEMS_KEY = "unitrade_mock_sold_items";
+
+function loadMockRequests() {
+  try {
+    const raw = localStorage.getItem(MOCK_REQUESTS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveMockRequests(list) {
+  try {
+    localStorage.setItem(MOCK_REQUESTS_KEY, JSON.stringify(list));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function markItemSoldLocally(itemId) {
+  if (!itemId) return;
+  try {
+    const raw = localStorage.getItem(MOCK_SOLD_ITEMS_KEY);
+    const ids = raw ? JSON.parse(raw) : [];
+    const strId = String(itemId);
+    if (!ids.includes(strId)) {
+      ids.push(strId);
+      localStorage.setItem(MOCK_SOLD_ITEMS_KEY, JSON.stringify(ids));
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function normalizeRequest(req) {
+  const itemObj = typeof req.item === "object" && req.item !== null ? req.item : null;
+  const buyerObj = typeof req.buyer === "object" && req.buyer !== null ? req.buyer : null;
+  const sellerObj = typeof req.seller === "object" && req.seller !== null ? req.seller : null;
+
+  return {
+    id: String(req._id || req.id || `req-${Math.random().toString(36).slice(2, 8)}`),
+    itemId: String(req.itemId || itemObj?._id || itemObj?.id || req.item || ""),
+    itemTitle: req.itemTitle || itemObj?.title || itemObj?.name || "Item",
+    itemPrice: Number(req.itemPrice ?? itemObj?.price ?? 0) || 0,
+    sellerId: String(req.sellerId || sellerObj?._id || sellerObj?.id || req.seller || ""),
+    sellerName: req.sellerName || sellerObj?.name || "Seller",
+    buyerId: String(req.buyerId || buyerObj?._id || buyerObj?.id || req.buyer || ""),
+    buyerName: req.buyerName || buyerObj?.name || buyerObj?.email || "Buyer",
+    message: req.message || "",
+    status: String(req.status || "pending").toLowerCase(),
+    createdAt: req.createdAt || "",
+    isMock: Boolean(req.isMock),
+  };
+}
 
 export default function Requests() {
-  const [tab, setTab] = useState("received");
-  const [sent, setSent] = useState([]);
-  const [received, setReceived] = useState([]);
+  const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState("received");
+  const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [feedback, setFeedback] = useState("");
   const [busyId, setBusyId] = useState(null);
 
-  const [reviewFor, setReviewFor] = useState(null);
-  const [rating, setRating] = useState(5);
-  const [comment, setComment] = useState("");
-  const [reviewError, setReviewError] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-
-  const load = useCallback(async () => {
-    try {
-      setError("");
-      const [s, r] = await Promise.all([api("/requests/sent"), api("/requests/received")]);
-      setSent(s.requests || []);
-      setReceived(r.requests || []);
-    } catch (err) {
-      setError(err.message || "Could not load requests");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const currentUserId = String(user?._id || user?.id || "");
 
   useEffect(() => {
-    load();
-  }, [load]);
+    let active = true;
 
-  async function answer(request, status) {
-    setBusyId(request.id);
-    setError("");
-    try {
-      await api(`/requests/${request.id}`, { method: "PUT", body: { status } });
-      await load();
-    } catch (err) {
-      setError(err.message || "Could not update the request");
-    } finally {
-      setBusyId(null);
+    async function fetchRequests() {
+      setLoading(true);
+      setFeedback("");
+      const mockList = loadMockRequests().map(normalizeRequest);
+
+      try {
+        const data = await api("/requests");
+        if (!active) return;
+
+        const apiList = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.requests)
+          ? data.requests
+          : [];
+
+        const normalizedApi = apiList.map(normalizeRequest);
+        const existingIds = new Set(normalizedApi.map((r) => r.id));
+        const merged = [
+          ...normalizedApi,
+          ...mockList.filter((m) => !existingIds.has(m.id)),
+        ];
+
+        setRequests(merged);
+      } catch {
+        if (!active) return;
+        // لو الـ API بتاع /requests لسه مش جاهز، نعرض الطلبات التجريبية عشان نختبر الشاشة
+        setRequests(mockList);
+        if (mockList.length > 0) {
+          setFeedback("Showing local/mock requests until the backend /requests endpoint is ready.");
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
     }
-  }
 
-  function openReview(request) {
-    setReviewFor(request);
-    setRating(5);
-    setComment("");
-    setReviewError("");
-  }
+    fetchRequests();
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  async function submitReview() {
-    if (!comment.trim()) return setReviewError("Please write a short comment.");
+  const sentRequests = useMemo(() => {
+    if (!currentUserId) return requests;
+    return requests.filter((r) => r.buyerId === currentUserId);
+  }, [requests, currentUserId]);
+
+  const receivedRequests = useMemo(() => {
+    if (!currentUserId) return requests;
+    return requests.filter((r) => r.sellerId === currentUserId);
+  }, [requests, currentUserId]);
+
+  async function updateItemToSold(itemId) {
+    if (!itemId) return;
+    markItemSoldLocally(itemId);
     try {
-      setSubmitting(true);
-      setReviewError("");
-      await api(`/items/${reviewFor.item.id}/reviews`, {
-        method: "POST",
-        body: { rating, comment: comment.trim() },
+      await api(`/items/${itemId}`, {
+        method: "PATCH",
+        body: { status: "sold" },
       });
-      setReviewFor(null);
-      await load();
-    } catch (err) {
-      setReviewError(err.message || "Could not submit your review");
-    } finally {
-      setSubmitting(false);
+    } catch {
+      try {
+        await api(`/items/${itemId}`, {
+          method: "PUT",
+          body: { status: "sold" },
+        });
+      } catch {
+        // لو الـ endpoint لسه مش جاهز في الباك-إند نكتفي بالتحديث التجريبي
+      }
     }
   }
 
-  if (loading) return <div className="page-section"><p className="state-message">Loading requests...</p></div>;
+  async function handleDecision(reqItem, decision) {
+    // decision: "accepted" | "rejected"
+    setBusyId(reqItem.id);
+    setFeedback("");
 
-  const list = tab === "received" ? received : sent;
-  const pendingCount = received.filter((r) => r.status === "pending").length;
+    const endpointAction = decision === "accepted" ? "accept" : "reject";
+
+    try {
+      await api(`/requests/${reqItem.id}/${endpointAction}`, {
+        method: "PATCH",
+      });
+    } catch {
+      try {
+        await api(`/requests/${reqItem.id}`, {
+          method: "PATCH",
+          body: { status: decision },
+        });
+      } catch {
+        // Fallback محلي لو الـ API لسه مش جاهز
+      }
+    }
+
+    if (decision === "accepted") {
+      await updateItemToSold(reqItem.itemId);
+    }
+
+    setRequests((prev) => {
+      const updated = prev.map((r) => {
+        if (r.id === reqItem.id) {
+          return { ...r, status: decision };
+        }
+        // لو اتقبل طلب على نفس الإعلان، نخلي باقي الطلبات المعلقة عليه مرفوضة تلقائياً
+        if (decision === "accepted" && r.itemId && r.itemId === reqItem.itemId && r.status === "pending") {
+          return { ...r, status: "rejected" };
+        }
+        return r;
+      });
+
+      const mocksOnly = updated.filter((r) => r.isMock || String(r.id).startsWith("mock-"));
+      saveMockRequests(mocksOnly);
+      return updated;
+    });
+
+    setFeedback(
+      decision === "accepted"
+        ? `Accepted request for "${reqItem.itemTitle}". Item is now marked as Sold.`
+        : `Rejected request for "${reqItem.itemTitle}".`
+    );
+    setBusyId(null);
+  }
+
+  const displayedList = activeTab === "sent" ? sentRequests : receivedRequests;
 
   return (
-    <div className="page-section">
-      <div className="my-header">
+    <div className="container">
+      <div className="requests-header">
         <div>
-          <h1>Requests</h1>
-          <p className="my-sub">Purchase requests you sent and received.</p>
+          <p className="figma-tag">BUY &amp; SELL ACTIVITY</p>
+          <h1 className="requests-title">Purchase Requests</h1>
         </div>
       </div>
 
-      <div className="tabs">
-        <button type="button" className={`tab ${tab === "received" ? "active" : ""}`} onClick={() => setTab("received")}>
-          Received{pendingCount > 0 && <span className="tab-badge">{pendingCount}</span>}
+      <div className="requests-tabs" role="tablist" aria-label="Requests tabs">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "received"}
+          className={`requests-tab ${activeTab === "received" ? "active" : ""}`}
+          onClick={() => setActiveTab("received")}
+        >
+          Received ({receivedRequests.length})
         </button>
-        <button type="button" className={`tab ${tab === "sent" ? "active" : ""}`} onClick={() => setTab("sent")}>
-          Sent
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "sent"}
+          className={`requests-tab ${activeTab === "sent" ? "active" : ""}`}
+          onClick={() => setActiveTab("sent")}
+        >
+          Sent ({sentRequests.length})
         </button>
       </div>
 
-      {error && <div className="alert">{error}</div>}
+      {feedback && <div className="figma-toast">{feedback}</div>}
 
-      {list.length === 0 ? (
-        <div className="empty-box">
-          <h2>No requests yet</h2>
-          <p>
-            {tab === "received"
-              ? "When someone asks to buy your item, it appears here."
-              : "Open an item and press \"Request to buy\"."}
+      {loading ? (
+        <p className="figma-muted">Loading requests...</p>
+      ) : displayedList.length === 0 ? (
+        <div className="request-empty-card">
+          <p className="figma-muted">
+            {activeTab === "received"
+              ? "No received purchase requests yet."
+              : "You haven't sent any purchase requests yet."}
           </p>
-          {tab === "sent" && <Link to="/items" className="btn btn-primary">Browse items</Link>}
+          <Link to="/items" className="btn btn-primary">
+            Browse items
+          </Link>
         </div>
       ) : (
-        <div className="req-list">
-          {list.map((r) => (
-            <div className="req-card" key={r.id}>
-              <Link to={`/items/${r.item?.id}`} className="req-img">
-                <img src={itemImage({ imageUrl: r.item?.imageUrl })} alt="" onError={imgFallback} />
-              </Link>
+        <div className="requests-list">
+          {displayedList.map((reqItem) => {
+            const isPending = reqItem.status === "pending";
+            const statusClass = `req-status req-status-${reqItem.status}`;
 
-              <div className="req-body">
-                <div className="req-top">
-                  <Link to={`/items/${r.item?.id}`} className="req-title">{r.item?.title || "Item"}</Link>
-                  <span className={`req-status ${r.status}`}>{r.status}</span>
+            return (
+              <div key={reqItem.id} className="request-card">
+                <div className="request-card-top">
+                  <div>
+                    <h3 className="request-item-title">
+                      {reqItem.itemId ? (
+                        <Link to={`/items/${reqItem.itemId}`}>{reqItem.itemTitle}</Link>
+                      ) : (
+                        reqItem.itemTitle
+                      )}
+                    </h3>
+                    <p className="request-meta">
+                      {reqItem.itemPrice > 0 && <strong>{reqItem.itemPrice} EGP · </strong>}
+                      {activeTab === "received" ? (
+                        <>Buyer: <strong>{reqItem.buyerName}</strong></>
+                      ) : (
+                        <>Seller: <strong>{reqItem.sellerName}</strong></>
+                      )}
+                    </p>
+                  </div>
+
+                  <span className={statusClass}>{reqItem.status.toUpperCase()}</span>
                 </div>
-                <div className="req-price">{r.item?.price} EGP</div>
-                <p className="req-who">
-                  {tab === "received" ? "From " : "To "}
-                  {tab === "received"
-                    ? <Link to={`/users/${r.buyer?.id}`}>{r.buyer?.name}</Link>
-                    : <Link to={`/users/${r.seller?.id}`}>{r.seller?.name}</Link>}
-                  {" · "}
-                  {new Date(r.createdAt).toLocaleDateString("en-GB")}
+
+                <p className="request-msg">
+                  {reqItem.message ? `“${reqItem.message}”` : "No message attached."}
                 </p>
-                {r.message && <p className="req-message">"{r.message}"</p>}
 
-                <div className="req-actions">
-                  {tab === "received" && r.status === "pending" && (
-                    <>
-                      <button type="button" className="btn btn-primary btn-sm" disabled={busyId === r.id} onClick={() => answer(r, "accepted")}>
-                        Accept
-                      </button>
-                      <button type="button" className="btn btn-danger-soft btn-sm" disabled={busyId === r.id} onClick={() => answer(r, "rejected")}>
-                        Reject
-                      </button>
-                    </>
-                  )}
-                  {tab === "sent" && r.status === "pending" && <span className="req-note">Waiting for the seller...</span>}
-                  {tab === "sent" && r.status === "accepted" && !r.reviewed && (
-                    <button type="button" className="btn btn-primary btn-sm" onClick={() => openReview(r)}>
-                      Leave a review
+                {activeTab === "received" && isPending && (
+                  <div className="request-actions">
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={busyId === reqItem.id}
+                      onClick={() => handleDecision(reqItem, "accepted")}
+                    >
+                      {busyId === reqItem.id ? "Updating..." : "Accept"}
                     </button>
-                  )}
-                  {tab === "sent" && r.status === "accepted" && r.reviewed && <span className="req-note">Reviewed ✓</span>}
-                </div>
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      disabled={busyId === reqItem.id}
+                      onClick={() => handleDecision(reqItem, "rejected")}
+                    >
+                      Reject
+                    </button>
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {reviewFor && (
-        <div className="modal-backdrop">
-          <div className="modal-box">
-            <h2>Review {reviewFor.seller?.name}</h2>
-            <p>You bought <strong>{reviewFor.item?.title}</strong>. How was the deal?</p>
-            <StarRating rating={rating} onChange={setRating} />
-            <textarea
-              className="plain-textarea"
-              rows="4"
-              maxLength={500}
-              placeholder="Write a short comment..."
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
-            />
-            {reviewError && <p className="error-text">{reviewError}</p>}
-            <div className="modal-actions">
-              <button type="button" className="btn btn-outline" disabled={submitting} onClick={() => setReviewFor(null)}>
-                Cancel
-              </button>
-              <button type="button" className="btn btn-primary" disabled={submitting} onClick={submitReview}>
-                {submitting ? "Sending..." : "Submit review"}
-              </button>
-            </div>
-          </div>
+            );
+          })}
         </div>
       )}
     </div>

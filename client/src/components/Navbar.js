@@ -1,54 +1,135 @@
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
+import { useTheme } from "../context/ThemeContext";
 import { resolveImageUrl } from "../utils/image";
+
+const SEARCH_CATEGORIES = ["Books", "Electronics", "Furniture", "Clothing", "Stationery", "Other"];
 
 export default function Navbar() {
   const { user, logout } = useAuth();
   const { count } = useCart();
+  const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
+  const [searchQuery, setSearchQuery] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [cartPulse, setCartPulse] = useState(false);
+  const previousCount = useRef(count);
+  const searchWrapRef = useRef(null);
+
+  useEffect(() => {
+    if (count > previousCount.current) {
+      setCartPulse(true);
+      const timer = window.setTimeout(() => setCartPulse(false), 650);
+      previousCount.current = count;
+      return () => window.clearTimeout(timer);
+    }
+    previousCount.current = count;
+  }, [count]);
+
+  useEffect(() => {
+    const closeOnOutside = (event) => {
+      if (searchWrapRef.current && !searchWrapRef.current.contains(event.target)) {
+        setSuggestionsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", closeOnOutside);
+    return () => document.removeEventListener("mousedown", closeOnOutside);
+  }, []);
 
   const handleLogout = () => {
+    setMenuOpen(false);
     logout();
     navigate("/login");
   };
 
-  const initials = user ? user.name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase() : "";
+  const goToSearch = (query = searchQuery) => {
+    const trimmed = query.trim();
+    setSuggestionsOpen(false);
+    setMenuOpen(false);
+    navigate(trimmed ? `/items?q=${encodeURIComponent(trimmed)}` : "/items");
+  };
+
+  const handleSearch = (e) => {
+    e.preventDefault();
+    goToSearch();
+  };
+
+  const initials = user
+    ? user.name.split(" ").filter(Boolean).map((part) => part[0]).slice(0, 2).join("").toUpperCase()
+    : "";
+  const matchingCategories = SEARCH_CATEGORIES.filter((category) =>
+    category.toLowerCase().includes(searchQuery.trim().toLowerCase())
+  ).slice(0, 4);
+
+  const themeButton = (
+    <button type="button" className="theme-toggle-btn" onClick={toggleTheme}
+      aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+      title={isDark ? "Light Mode" : "Dark Mode"}>
+      <span className="theme-toggle-icon" aria-hidden="true">{isDark ? "☀️" : "🌙"}</span>
+      <span className="theme-toggle-label">{isDark ? "Light" : "Dark"}</span>
+    </button>
+  );
 
   return (
-    <nav className="navbar">
-      <Link to="/" className="brand">
-        Uni<span>Trade</span>
+    <nav className={`navbar ${menuOpen ? "menu-open" : ""}`}>
+      <Link to="/" className="brand" aria-label="UniTrade Home" onClick={() => setMenuOpen(false)}>
+        <span className="brand-mark" aria-hidden="true">U</span>
+        <span className="brand-word">Uni<span>Trade</span></span>
       </Link>
 
-      <div className="nav-links">
-        <NavLink to="/" end>Home</NavLink>
-        <NavLink to="/items">Browse</NavLink>
+      <button type="button" className="nav-menu-toggle" aria-label={menuOpen ? "Close menu" : "Open menu"}
+        aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>
+        <span /><span /><span />
+      </button>
+
+      <div className="nav-search-wrap" ref={searchWrapRef}>
+        <form className="nav-search" onSubmit={handleSearch} role="search">
+          <input type="text" placeholder="Search items..." value={searchQuery}
+            onFocus={() => setSuggestionsOpen(true)}
+            onChange={(e) => { setSearchQuery(e.target.value); setSuggestionsOpen(true); }}
+            onKeyDown={(e) => { if (e.key === "Escape") setSuggestionsOpen(false); }}
+            aria-label="Search items" aria-controls="nav-search-suggestions" aria-autocomplete="list" />
+          <button type="submit">Search</button>
+        </form>
+        {suggestionsOpen && (searchQuery.trim() || matchingCategories.length > 0) && (
+          <div className="nav-search-suggestions" id="nav-search-suggestions">
+            {searchQuery.trim() && (
+              <button type="button" className="search-suggestion-main" onClick={() => goToSearch()}>
+                <span aria-hidden="true">⌕</span><span>Search for <strong>“{searchQuery.trim()}”</strong></span>
+              </button>
+            )}
+            {matchingCategories.map((category) => (
+              <button type="button" key={category} onClick={() => { setSuggestionsOpen(false); setMenuOpen(false); navigate(`/items?category=${encodeURIComponent(category)}`); }}>
+                <span aria-hidden="true">▦</span><span>{category}</span><small>Category</small>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className={`nav-links ${menuOpen ? "is-open" : ""}`}>
+        <NavLink to="/" end onClick={() => setMenuOpen(false)}>Home</NavLink>
+        <NavLink to="/items" onClick={() => setMenuOpen(false)}>Browse</NavLink>
         {user ? (
           <>
-            <NavLink to="/my-items">My Items</NavLink>
-            <NavLink to="/requests">Requests</NavLink>
-            <NavLink to="/cart" className="cart-link">
-              Cart
-              <span className="cart-badge">{count}</span>
-            </NavLink>
-            <Link to="/profile" className="nav-avatar" title="My profile">
-              {user.avatar ? <img src={resolveImageUrl(user.avatar)} alt="" /> : initials}
+            <NavLink to="/my-items" onClick={() => setMenuOpen(false)}>My Items</NavLink>
+            <NavLink to="/requests" onClick={() => setMenuOpen(false)}>Requests</NavLink>
+            <NavLink to="/cart" className="cart-link" onClick={() => setMenuOpen(false)}>Cart <span className={`cart-badge ${cartPulse ? "cart-badge-pulse" : ""}`}>{count}</span></NavLink>
+            {themeButton}
+            <Link to="/profile" className="nav-avatar" title="My profile" onClick={() => setMenuOpen(false)}>
+              {user.avatar ? <img src={resolveImageUrl(user.avatar)} alt={user.name || "Profile"} /> : initials}
             </Link>
-            <button className="btn btn-outline" onClick={handleLogout}>
-              Logout
-            </button>
+            <button type="button" className="btn btn-outline nav-logout-btn" onClick={handleLogout}>Logout</button>
           </>
         ) : (
           <>
-            <NavLink to="/cart" className="cart-link">
-              Cart
-              <span className="cart-badge">{count}</span>
-            </NavLink>
-            <NavLink to="/login">Login</NavLink>
-            <Link to="/register" className="btn btn-primary">
-              Sign up
-            </Link>
+            <NavLink to="/cart" className="cart-link" onClick={() => setMenuOpen(false)}>Cart <span className={`cart-badge ${cartPulse ? "cart-badge-pulse" : ""}`}>{count}</span></NavLink>
+            {themeButton}
+            <NavLink to="/login" onClick={() => setMenuOpen(false)}>Login</NavLink>
+            <Link to="/register" className="btn btn-primary" onClick={() => setMenuOpen(false)}>Sign up</Link>
           </>
         )}
       </div>

@@ -20,6 +20,7 @@ function Stars({ value, size = 16 }) {
 export default function Reviews({ itemId, sellerId, onStats }) {
   const { user } = useAuth();
   const userId = String(user?.id || user?._id || "");
+  const isAdmin = user?.role === "admin";
 
   const [reviews, setReviews] = useState([]);
   const [average, setAverage] = useState(0);
@@ -110,7 +111,7 @@ export default function Reviews({ itemId, sellerId, onStats }) {
 
   return (
     <section className="reviews-section">
-      <h2>Ratings & Reviews</h2>
+      <h2>Ratings &amp; Reviews</h2>
 
       <div className="reviews-summary">
         {count > 0 ? (
@@ -134,26 +135,31 @@ export default function Reviews({ itemId, sellerId, onStats }) {
         <p className="state-message">No reviews yet. Be the first to review this item.</p>
       ) : (
         <div className="reviews-list">
-          {reviews.map((review) => (
-            <article className="review-card" key={review.id || review._id}>
-              <div className="review-header">
-                <strong>{review.author?.name || "Student"}</strong>
-                <Stars value={review.rating} size={15} />
-              </div>
+          {reviews.map((review) => {
+            const canDeleteReview = isMine(review) || isAdmin;
+            const isAdminOnly = isAdmin && !isMine(review);
 
-              {review.comment && <p>{review.comment}</p>}
+            return (
+              <article className="review-card" key={review.id || review._id}>
+                <div className="review-header">
+                  <strong>{review.author?.name || "Student"}</strong>
+                  <Stars value={review.rating} size={15} />
+                </div>
 
-              {isMine(review) && (
-                <button
-                  type="button"
-                  className="btn-delete"
-                  onClick={() => handleDelete(review.id || review._id)}
-                >
-                  Delete my review
-                </button>
-              )}
-            </article>
-          ))}
+                {review.comment && <p>{review.comment}</p>}
+
+                {canDeleteReview && (
+                  <button
+                    type="button"
+                    className="btn-delete"
+                    onClick={() => handleDelete(review.id || review._id)}
+                  >
+                    {isAdminOnly ? "Delete review (Admin)" : "Delete my review"}
+                  </button>
+                )}
+              </article>
+            );
+          })}
         </div>
       )}
 

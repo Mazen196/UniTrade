@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import ItemCard from "../components/ItemCard";
+import SkeletonGrid from "../components/SkeletonCard";
 import { api } from "../utils/api";
 
 const demoItems = [
@@ -147,7 +148,7 @@ export default function Items() {
         </select>
       </section>
 
-      {loading && <p className="state-message">Loading items...</p>}
+      {loading && <SkeletonGrid count={8} />}
 
       {!loading && error && (
         <div className="state-error">

@@ -563,3 +563,169 @@ a { color: var(--accent-dark); text-decoration: none; }
   .figma-steps-wrap::before { display: none; }
   .figma-hero-left h1 { font-size: 32px; }
 }
+/* Navbar */
+.navbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: var(--ink);
+  padding: 14px 32px;
+}
+
+.nav-search {
+  display: flex;
+  align-items: center;
+  background: #ffffff;
+  border-radius: 8px;
+  padding: 3px 4px 3px 10px;
+  flex: 1;
+  max-width: 340px;
+}
+
+.nav-search input {
+  flex: 1;
+  border: none;
+  outline: none;
+  font-size: 14px;
+  color: var(--ink);
+  background: transparent;
+  padding: 6px 8px;
+  min-width: 0;
+}
+
+.nav-search button {
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nav-search button:hover {
+  background: var(--accent-dark);
+}
+.figma-search-box.latest-search {
+  border: 1.5px solid var(--line);
+  margin-bottom: 22px;
+}
+
+.figma-search-box.latest-search:focus-within {
+  border-color: var(--accent);
+}
+/* ===== Requests Page ===== */
+.requests-title {
+  font-family: Georgia, serif;
+  font-size: 32px;
+  margin: 0;
+  color: var(--ink);
+}
+
+.requests-tabs {
+  display: flex;
+  gap: 10px;
+  margin: 22px 0 18px;
+  border-bottom: 1.5px solid var(--line);
+  padding-bottom: 10px;
+}
+
+.requests-tab {
+  padding: 9px 18px;
+  border-radius: 8px;
+  border: 1.5px solid var(--line);
+  background: #ffffff;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.requests-tab.active {
+  background: var(--ink);
+  color: #ffffff;
+  border-color: var(--ink);
+}
+
+.requests-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.request-card,
+.request-empty-card {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px 20px;
+}
+
+.request-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.request-item-title {
+  margin: 0 0 4px;
+  font-family: Georgia, serif;
+  font-size: 18px;
+}
+
+.request-item-title a {
+  color: var(--ink);
+}
+
+.request-item-title a:hover {
+  color: var(--accent-dark);
+}
+
+.request-meta {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.request-msg {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  background: var(--cream);
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.request-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.req-status {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.req-status-pending {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.req-status-accepted {
+  background: #dcfce7;
+  color: var(--success);
+}
+
+.req-status-rejected {
+  background: #fee2e2;
+  color: var(--danger);
+}

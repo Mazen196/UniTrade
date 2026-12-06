@@ -1,6 +1,7 @@
 import { Routes, Route, Navigate } from "react-router-dom";
 import Navbar from "./components/Navbar";
 import ProtectedRoute from "./components/ProtectedRoute";
+import { ScrollProgress } from "./components/MotionEffects";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
@@ -19,6 +20,7 @@ import "./polish.css";
 export default function App() {
   return (
     <>
+      <ScrollProgress />
       <Navbar />
       <main className="container">
         <Routes>

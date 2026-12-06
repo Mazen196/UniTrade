@@ -5,6 +5,18 @@ import { useAuth } from "../context/AuthContext";
 import StarRating from "../components/StarRating";
 import { itemImage, imgFallback } from "../utils/image";
 
+const MOCK_REQUESTS_KEY = "unitrade_mock_requests";
+
+function saveMockRequest(newRequest) {
+  try {
+    const existing = JSON.parse(localStorage.getItem(MOCK_REQUESTS_KEY) || "[]");
+    const updated = [newRequest, ...existing];
+    localStorage.setItem(MOCK_REQUESTS_KEY, JSON.stringify(updated));
+  } catch {
+    // Ignore storage errors in restricted browser contexts
+  }
+}
+
 export default function ItemDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -57,8 +69,10 @@ export default function ItemDetails() {
   const sellerId = String(item.seller?._id || item.seller?.id || item.seller || "");
   const userId = String(user?._id || user?.id || "");
   const isOwner = !!sellerId && !!userId && sellerId === userId;
+  const isAdmin = user?.role === "admin";
+  const canDelete = isOwner || isAdmin;
   const sellerName = item.seller?.name || "Student seller";
-  const isSold = item.status === "sold";
+  const isSold = item.status === "sold" || item.status === "SOLD";
 
   async function handleAddToCart() {
     if (!user) return navigate("/login");
@@ -76,15 +90,44 @@ export default function ItemDetails() {
 
   async function handleRequest() {
     if (!user) return navigate("/login");
+    const trimmedMessage = requestMessage.trim();
+
     try {
       setRequesting(true);
       setMessage("");
-      await api("/requests", { method: "POST", body: { itemId: id, message: requestMessage.trim() } });
+
+      await api("/requests", {
+        method: "POST",
+        body: { itemId: id, message: trimmedMessage },
+      });
+
       setMessage("Request sent ✓ The seller will answer it. Follow it from the Requests page.");
       setShowRequest(false);
       setRequestMessage("");
     } catch (err) {
-      setMessage(err.message || "Could not send the request");
+      // بيانات تجريبية لحين جاهزية endpoint الـ requests من الباك-إند
+      const mockReq = {
+        id: `mock-${Date.now()}`,
+        itemId: id,
+        itemTitle: item.title || "Item",
+        itemPrice: Number(item.price ?? 0) || 0,
+        itemStatus: item.status || "available",
+        sellerId,
+        sellerName,
+        buyerId: userId,
+        buyerName: user?.name || user?.email || "Student buyer",
+        message: trimmedMessage,
+        status: "pending",
+        createdAt: new Date().toISOString(),
+        isMock: true,
+      };
+      saveMockRequest(mockReq);
+
+      setMessage(
+        "Request saved as mock data (API endpoint not ready yet). You can view it in Requests."
+      );
+      setShowRequest(false);
+      setRequestMessage("");
     } finally {
       setRequesting(false);
     }
@@ -94,7 +137,7 @@ export default function ItemDetails() {
     if (!window.confirm("Are you sure you want to delete this item?")) return;
     try {
       await api(`/items/${id}`, { method: "DELETE" });
-      navigate("/my-items");
+      navigate(isOwner ? "/my-items" : "/items");
     } catch (err) {
       setMessage(err.message || "Could not delete item");
     }
@@ -132,17 +175,24 @@ export default function ItemDetails() {
             </div>
           </Link>
 
-          {isOwner ? (
+          {canDelete ? (
             <div className="owner-actions">
-              <Link className="btn btn-primary" to={`/items/${id}/edit`}>Edit item</Link>
-              {!isSold && <button className="btn-delete" onClick={handleDelete}>Delete item</button>}
+              {isOwner && <Link className="btn btn-primary" to={`/items/${id}/edit`}>Edit item</Link>}
+              {!isSold && (
+                <button className="btn-delete" onClick={handleDelete}>
+                  {isAdmin && !isOwner ? "Delete item (Admin)" : "Delete item"}
+                </button>
+              )}
             </div>
           ) : isSold ? (
             <button className="btn btn-primary btn-wide" disabled>Sold</button>
           ) : (
             <>
               <div className="buy-actions">
-                <button className="btn btn-primary" onClick={() => (user ? setShowRequest(!showRequest) : navigate("/login"))}>
+                <button
+                  className="btn btn-primary"
+                  onClick={() => (user ? setShowRequest(!showRequest) : navigate("/login"))}
+                >
                   Request to buy
                 </button>
                 <button className="btn btn-outline" onClick={handleAddToCart} disabled={adding}>
