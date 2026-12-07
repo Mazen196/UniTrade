@@ -17,3 +17,13 @@ module.exports = async function protect(req, res, next) {
     res.status(401).json({ message: "Invalid or expired token" });
   }
 };
+
+
+// Use AFTER protect. Only users with role "admin" may continue.
+function adminOnly(req, res, next) {
+  if (!req.user) return res.status(401).json({ message: "Not logged in" });
+  if (req.user.role !== "admin") return res.status(403).json({ message: "Admin access required" });
+  next();
+}
+
+module.exports.adminOnly = adminOnly;

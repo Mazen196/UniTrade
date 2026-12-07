@@ -1,4 +1,4 @@
-const mongoose = require("mongoose");
+﻿const mongoose = require("mongoose");
 const Item = require("../models/Item");
 const { getSellerReviewStats } = require("../utils/reviewStats");
 
@@ -7,6 +7,8 @@ const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const Review = require("../models/Review");
 const Cart = require("../models/Cart");
 
+
+const PurchaseRequest = require("../models/PurchaseRequest");
 
 
 // Helper: attach rating stats to one item or a list of items
@@ -232,7 +234,7 @@ exports.createItem = async (req, res) => {
       const messages = Object.values(error.errors).map((val) => val.message);
       return res.status(400).json({
         success: false,
-        message: messages.join("، "),
+        message: messages.join("ØŒ "),
       });
     }
 
@@ -307,7 +309,7 @@ exports.updateItem = async (req, res) => {
       const messages = Object.values(error.errors).map((val) => val.message);
       return res.status(400).json({
         success: false,
-        message: messages.join("، "),
+        message: messages.join("ØŒ "),
       });
     }
 
@@ -343,13 +345,13 @@ exports.deleteItem = async (req, res) => {
       });
     }
 
-    if (item.seller.toString() !== userId.toString()) {
+    if (item.seller.toString() !== userId.toString() && req.user.role !== "admin") {
       return res.status(403).json({
         success: false,
         message: "Not allowed to delete: you are not the owner of this item",
       });
     }
-        if (item.status === "sold") {
+    if (item.status === "sold" && req.user.role !== "admin") {
       return res.status(400).json({
         success: false,
         message: "Sold items can't be deleted",
