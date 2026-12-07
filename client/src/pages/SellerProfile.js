@@ -4,6 +4,7 @@ import { api } from "../utils/api";
 import { useAuth } from "../context/AuthContext";
 import StarRating from "../components/StarRating";
 import ItemCard from "../components/ItemCard";
+import SellerReviews from "../components/Reviews";
 import { resolveImageUrl } from "../utils/image";
 
 const formatDate = (d) =>
@@ -14,7 +15,6 @@ export default function SellerProfile() {
   const { user: me } = useAuth();
   const [profile, setProfile] = useState(null);
   const [items, setItems] = useState([]);
-  const [allReviews, setAllReviews] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -22,7 +22,6 @@ export default function SellerProfile() {
     let active = true;
     setLoading(true);
     setError("");
-    setAllReviews(null);
     Promise.all([api(`/users/${id}`), api(`/users/${id}/items`)])
       .then(([p, i]) => {
         if (!active) return;
@@ -36,13 +35,11 @@ export default function SellerProfile() {
     };
   }, [id]);
 
-  async function showAll() {
-    try {
-      const data = await api(`/users/${id}/reviews`);
-      setAllReviews(data.reviews || []);
-    } catch (err) {
-      setError(err.message || "Could not load reviews");
-    }
+  function handleStatsUpdate({ average, count }) {
+    setProfile((prev) => (prev ? { ...prev, averageRating: average, reviewsCount: count } : prev));
+    setItems((prev) =>
+      prev.map((it) => ({ ...it, averageRating: average, reviewsCount: count }))
+    );
   }
 
   if (loading) return <div className="page-section"><p className="state-message">Loading profile...</p></div>;
@@ -61,7 +58,6 @@ export default function SellerProfile() {
 
   const isMe = String(me?.id || me?._id || "") === String(profile.id);
   const initials = profile.name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase();
-  const reviews = allReviews || profile.latestReviews || [];
 
   return (
     <div className="page-section">
@@ -85,35 +81,7 @@ export default function SellerProfile() {
         </div>
       </div>
 
-      <section className="reviews-section">
-        <h2>Reviews</h2>
-        {reviews.length === 0 ? (
-          <p className="state-message">No reviews yet. Reviews appear after a purchase is completed.</p>
-        ) : (
-          <div className="reviews-list">
-            {reviews.map((r) => (
-              <article className="review-card" key={r.id}>
-                <div className="review-header">
-                  <strong>
-                    {r.author?.id ? <Link to={`/users/${r.author.id}`}>{r.author.name}</Link> : r.author?.name}
-                  </strong>
-                  <StarRating rating={r.rating} size="small" />
-                </div>
-                {r.comment && <p>{r.comment}</p>}
-                <p className="review-meta">
-                  {r.item?.title ? `Bought: ${r.item.title} · ` : ""}
-                  {formatDate(r.createdAt)}
-                </p>
-              </article>
-            ))}
-          </div>
-        )}
-        {!allReviews && profile.reviewsCount > 2 && (
-          <button type="button" className="btn btn-outline btn-sm" onClick={showAll}>
-            Show all {profile.reviewsCount} reviews
-          </button>
-        )}
-      </section>
+      <SellerReviews sellerId={id} onStats={handleStatsUpdate} />
 
       <h2 className="seller-items-title">Available items ({items.length})</h2>
       {items.length === 0 ? (
@@ -121,7 +89,11 @@ export default function SellerProfile() {
       ) : (
         <div className="items-grid">
           {items.map((item) => (
-            <ItemCard key={item._id} item={item} />
+            <ItemCard
+              key={item._id}
+              item={item}
+              onDelete={(deletedId) => setItems((prev) => prev.filter((x) => x._id !== deletedId))}
+            />
           ))}
         </div>
       )}

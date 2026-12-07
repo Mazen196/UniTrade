@@ -2,46 +2,35 @@ import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../utils/api";
 import { useAuth } from "../context/AuthContext";
+import StarRating from "./StarRating";
 
-// Read-only stars
-function Stars({ value, size = 16 }) {
-  const rounded = Math.round(Number(value) || 0);
-  return (
-    <span aria-label={`${rounded} out of 5`} style={{ display: "inline-flex", gap: 2 }}>
-      {[1, 2, 3, 4, 5].map((n) => (
-        <span key={n} style={{ fontSize: size, lineHeight: 1, color: n <= rounded ? "#f59e0b" : "#d6d3cd" }}>
-          ★
-        </span>
-      ))}
-    </span>
-  );
-}
+const formatDate = (d) =>
+  new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
-export default function Reviews({ itemId, sellerId, onStats }) {
+export default function SellerReviews({ sellerId, onStats }) {
   const { user } = useAuth();
   const userId = String(user?.id || user?._id || "");
   const isAdmin = user?.role === "admin";
+  const isOwner = !!sellerId && !!userId && String(sellerId) === userId;
 
   const [reviews, setReviews] = useState([]);
   const [average, setAverage] = useState(0);
   const [count, setCount] = useState(0);
-  const [rating, setRating] = useState(0);
-  const [hover, setHover] = useState(0);
-  const [comment, setComment] = useState("");
   const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
   async function loadReviews() {
+    if (!sellerId) return;
     try {
-      const data = await api(`/items/${itemId}/reviews`);
+      setError("");
+      const data = await api(`/users/${sellerId}/reviews`);
       const list = Array.isArray(data) ? data : data.reviews || [];
       const avg =
         typeof data?.average === "number"
           ? data.average
           : list.length
-          ? list.reduce((s, r) => s + Number(r.rating || 0), 0) / list.length
+          ? Math.round((list.reduce((s, r) => s + Number(r.rating || 0), 0) / list.length) * 10) / 10
           : 0;
       const cnt = typeof data?.count === "number" ? data.count : list.length;
 
@@ -60,42 +49,12 @@ export default function Reviews({ itemId, sellerId, onStats }) {
     setLoading(true);
     loadReviews();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [itemId]);
+  }, [sellerId]);
 
   const isMine = (review) => {
     const authorId = String(review.author?.id || review.author?._id || "");
     return !!authorId && !!userId && authorId === userId;
   };
-
-  const myReview = reviews.find(isMine);
-  const isOwner = !!sellerId && !!userId && String(sellerId) === userId;
-
-  async function handleSubmit(event) {
-    event.preventDefault();
-    setError("");
-    setMessage("");
-
-    if (!rating) {
-      setError("Please choose a star rating (1 to 5).");
-      return;
-    }
-
-    try {
-      setSubmitting(true);
-      await api(`/items/${itemId}/reviews`, {
-        method: "POST",
-        body: { rating, comment: comment.trim() },
-      });
-      setComment("");
-      setRating(0);
-      setMessage("Thanks! Your review was added.");
-      await loadReviews();
-    } catch (err) {
-      setError(err.message || "Could not submit your review");
-    } finally {
-      setSubmitting(false);
-    }
-  }
 
   async function handleDelete(reviewId) {
     setError("");
@@ -118,8 +77,7 @@ export default function Reviews({ itemId, sellerId, onStats }) {
           <>
             <span className="avg-number">{Number(average).toFixed(1)}</span>
             <span className="avg-out-of">/ 5</span>
-            <Stars value={average} size={22} />
-            <span>({count} {count === 1 ? "review" : "reviews"})</span>
+            <StarRating rating={average} count={count} size="medium" />
           </>
         ) : (
           <span>No ratings yet</span>
@@ -132,27 +90,39 @@ export default function Reviews({ itemId, sellerId, onStats }) {
       {loading ? (
         <p className="state-message">Loading reviews...</p>
       ) : reviews.length === 0 ? (
-        <p className="state-message">No reviews yet. Be the first to review this item.</p>
+        <p className="state-message">No reviews yet. Reviews appear after a purchase is completed.</p>
       ) : (
         <div className="reviews-list">
           {reviews.map((review) => {
+            const reviewId = review.id || review._id;
             const canDeleteReview = isMine(review) || isAdmin;
             const isAdminOnly = isAdmin && !isMine(review);
 
             return (
-              <article className="review-card" key={review.id || review._id}>
+              <article className="review-card" key={reviewId}>
                 <div className="review-header">
-                  <strong>{review.author?.name || "Student"}</strong>
-                  <Stars value={review.rating} size={15} />
+                  <strong>
+                    {review.author?.id ? (
+                      <Link to={`/users/${review.author.id}`}>{review.author.name}</Link>
+                    ) : (
+                      review.author?.name || "Student"
+                    )}
+                  </strong>
+                  <StarRating rating={review.rating} size="small" />
                 </div>
 
                 {review.comment && <p>{review.comment}</p>}
+
+                <p className="review-meta">
+                  {review.item?.title ? `Bought: ${review.item.title} · ` : ""}
+                  {review.createdAt ? formatDate(review.createdAt) : ""}
+                </p>
 
                 {canDeleteReview && (
                   <button
                     type="button"
                     className="btn-delete"
-                    onClick={() => handleDelete(review.id || review._id)}
+                    onClick={() => handleDelete(reviewId)}
                   >
                     {isAdminOnly ? "Delete review (Admin)" : "Delete my review"}
                   </button>
@@ -163,54 +133,22 @@ export default function Reviews({ itemId, sellerId, onStats }) {
         </div>
       )}
 
-      <div className="review-form-section">
-        <h3>Write a Review</h3>
-
-        {!user ? (
-          <p>
-            <Link to="/login">Login to write a review</Link>
-          </p>
-        ) : isOwner ? (
-          <p className="state-message">You can't review your own listing.</p>
-        ) : myReview ? (
-          <p className="state-message">
-            You already reviewed this item. Delete your review above if you want to write a new one.
-          </p>
-        ) : (
-          <form onSubmit={handleSubmit} className="review-form">
-            <label>Your rating</label>
-            <div className="star-picker" onMouseLeave={() => setHover(0)}>
-              {[1, 2, 3, 4, 5].map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  className={`star-pick ${n <= (hover || rating) ? "on" : ""}`}
-                  onMouseEnter={() => setHover(n)}
-                  onClick={() => setRating(n)}
-                  aria-label={`${n} star${n > 1 ? "s" : ""}`}
-                >
-                  ★
-                </button>
-              ))}
-              <span className="star-pick-text">{rating ? `${rating} / 5` : "Select a rating"}</span>
-            </div>
-
-            <label htmlFor="review-comment">Your comment (optional)</label>
-            <textarea
-              id="review-comment"
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
-              placeholder="Share your experience..."
-              rows="4"
-              maxLength={500}
-            />
-
-            <button type="submit" disabled={submitting}>
-              {submitting ? "Submitting..." : "Submit Review"}
-            </button>
-          </form>
-        )}
-      </div>
+      {!isOwner && (
+        <div className="review-form-section">
+          {!user ? (
+            <p>
+              <Link to="/login" className="btn btn-outline btn-sm">
+                Login to review
+              </Link>
+            </p>
+          ) : (
+            <p className="state-message">
+              Bought an item from this seller?{" "}
+              <Link to="/requests">Go to Requests</Link> to rate your completed purchase.
+            </p>
+          )}
+        </div>
+      )}
     </section>
   );
 }

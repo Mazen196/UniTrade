@@ -172,6 +172,9 @@ export default function ItemDetails() {
               <strong>{sellerName}</strong>
               <p>{item.seller?.faculty || "University student"}</p>
               <StarRating rating={item.averageRating || 0} count={item.reviewsCount || 0} size="small" />
+              <span style={{ display: "inline-block", marginTop: 6, fontSize: 13, fontWeight: 600 }}>
+  View seller profile →
+</span>
             </div>
           </Link>
 

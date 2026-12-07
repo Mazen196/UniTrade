@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import StarRating from "./StarRating";
 import { api } from "../utils/api";
 import { useAuth } from "../context/AuthContext";
@@ -14,6 +14,8 @@ export default function ItemCard({ item, onCartChange, onDelete }) {
   const [errorText, setErrorText] = useState("");
 
   const id = item._id || item.id;
+  const sellerId =
+    item.seller?._id || item.seller?.id || (typeof item.seller === "string" ? item.seller : "");
   const seller = item.seller?.name || item.sellerName || "Student seller";
   const rating = item.averageRating || item.rating || 0;
   const reviewsCount = item.reviewsCount || item.reviewCount || 0;
@@ -87,7 +89,20 @@ export default function ItemCard({ item, onCartChange, onDelete }) {
         <strong className="item-price">
           {item.price !== undefined ? `${item.price} EGP` : "Price unavailable"}
         </strong>
-        <p className="item-card-seller">by {seller}</p>
+        <p className="item-card-seller">
+          by{" "}
+          {sellerId ? (
+            <Link
+              to={`/users/${sellerId}`}
+              className="seller-inline-link"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {seller}
+            </Link>
+          ) : (
+            seller
+          )}
+        </p>
         <StarRating rating={rating} count={reviewsCount} size="small" />
 
         <button
