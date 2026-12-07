@@ -6,6 +6,7 @@ const { getSellerReviewStats } = require("../utils/reviewStats");
 const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const Review = require("../models/Review");
 const Cart = require("../models/Cart");
+const PurchaseRequest = require("../models/PurchaseRequest");
 
 
 
@@ -359,6 +360,8 @@ exports.deleteItem = async (req, res) => {
     }
 
     await Cart.updateMany({}, { $pull: { items: item._id } });
+    await PurchaseRequest.deleteMany({ item: item._id });
+    await Review.deleteMany({ item: item._id });
     await item.deleteOne();
 
     return res.status(200).json({
