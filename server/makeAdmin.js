@@ -1,4 +1,4 @@
-﻿// Usage (from the server folder):   npm run make-admin -- someone@example.com
+// Usage (from the server folder):   npm run make-admin -- someone@example.com
 // Add "--revoke" at the end to turn an admin back into a normal student.
 require("dotenv").config();
 const mongoose = require("mongoose");

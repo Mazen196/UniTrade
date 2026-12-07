@@ -1,4 +1,4 @@
-﻿const mongoose = require("mongoose");
+const mongoose = require("mongoose");
 const Item = require("../models/Item");
 const { getSellerReviewStats } = require("../utils/reviewStats");
 
@@ -8,7 +8,7 @@ const Review = require("../models/Review");
 const Cart = require("../models/Cart");
 
 
-const PurchaseRequest = require("../models/PurchaseRequest");
+
 
 
 // Helper: attach rating stats to one item or a list of items
@@ -234,7 +234,7 @@ exports.createItem = async (req, res) => {
       const messages = Object.values(error.errors).map((val) => val.message);
       return res.status(400).json({
         success: false,
-        message: messages.join("ØŒ "),
+        message: messages.join("، "),
       });
     }
 
@@ -309,7 +309,7 @@ exports.updateItem = async (req, res) => {
       const messages = Object.values(error.errors).map((val) => val.message);
       return res.status(400).json({
         success: false,
-        message: messages.join("ØŒ "),
+        message: messages.join("، "),
       });
     }
 
