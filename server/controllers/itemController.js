@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const Item = require("../models/Item");
 const { getSellerReviewStats } = require("../utils/reviewStats");
+const { isTrustedSeller } = require("../utils/trustBadge");
 
 // Makes user text safe to use inside a regex (so "(" or "[" will not crash the search)
 const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -185,6 +186,10 @@ exports.getItemById = async (req, res) => {
       });
     }
     const itemWithRating = await attachRatingStats(item);
+
+    // "Trusted Seller" badge: 3+ sold items and a 4.5+ average seller rating
+    const sellerId = item.seller?._id || item.seller;
+    itemWithRating.sellerIsTrusted = await isTrustedSeller(sellerId);
 
     return res.status(200).json({
       success: true,
