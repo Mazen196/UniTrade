@@ -15,6 +15,7 @@ import Search from "./pages/Search";
 import ItemDetails from "./pages/ItemDetails";
 import SellerProfile from "./pages/SellerProfile";
 import Requests from "./pages/Requests";
+import AdminDashboard from "./pages/AdminDashboard";
 import "./polish.css";
 
 export default function App() {
@@ -37,6 +38,7 @@ export default function App() {
           <Route path="/items/:id/edit" element={<ProtectedRoute><EditItem /></ProtectedRoute>} />
           <Route path="/items/:id" element={<ItemDetails />} />
           <Route path="/my-items" element={<ProtectedRoute><MyItems /></ProtectedRoute>} />
+          <Route path="/admin" element={<ProtectedRoute><AdminDashboard /></ProtectedRoute>} />
           <Route path="/cart" element={<ProtectedRoute><Cart /></ProtectedRoute>} />
           <Route path="/sell" element={<Navigate to="/items/new" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
