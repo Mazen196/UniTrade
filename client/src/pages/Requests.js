@@ -15,12 +15,34 @@ function normalizeRequest(req) {
     offerPrice: Number(req.offerPrice ?? 0) || 0,
     sellerId: String(req.sellerId || sellerObj?._id || sellerObj?.id || req.seller || ""),
     sellerName: req.sellerName || sellerObj?.name || "Seller",
+    // Only ever populated by the backend once the request is accepted (see
+    // requestController.publicRequest) — used for the WhatsApp handoff below.
+    sellerPhone: req.sellerPhone || sellerObj?.phone || "",
     buyerId: String(req.buyerId || buyerObj?._id || buyerObj?.id || req.buyer || ""),
     buyerName: req.buyerName || buyerObj?.name || buyerObj?.email || "Buyer",
     message: req.message || "",
     status: String(req.status || "pending").toLowerCase(),
     createdAt: req.createdAt || "",
   };
+}
+
+// Normalizes a stored phone ("01012345678" local or "+201012345678" international)
+// into the digits-only format wa.me expects, assuming Egyptian numbers (country code 20).
+function toWhatsAppDigits(phone) {
+  const trimmed = (phone || "").trim();
+  if (!trimmed) return "";
+  if (trimmed.startsWith("+")) return trimmed.slice(1).replace(/\D/g, "");
+  const digits = trimmed.replace(/\D/g, "");
+  return digits.startsWith("0") ? `20${digits.slice(1)}` : digits;
+}
+
+function buildWhatsAppLink(reqItem) {
+  const digits = toWhatsAppDigits(reqItem.sellerPhone);
+  if (!digits) return "";
+  const text = encodeURIComponent(
+    `Hi ${reqItem.sellerName}, I'm messaging about "${reqItem.itemTitle}" on UniTrade — my request was accepted.`
+  );
+  return `https://wa.me/${digits}?text=${text}`;
 }
 
 export default function Requests() {
@@ -65,11 +87,12 @@ export default function Requests() {
     setFeedback("");
 
     try {
-      await api(`/requests/${reqItem.id}`, { method: "PUT", body: { status: decision } });
+      const data = await api(`/requests/${reqItem.id}`, { method: "PUT", body: { status: decision } });
+      const updated = data.request ? normalizeRequest(data.request) : null;
 
       setReceivedRequests((prev) =>
         prev.map((r) => {
-          if (r.id === reqItem.id) return { ...r, status: decision };
+          if (r.id === reqItem.id) return updated || { ...r, status: decision };
           // Accepting one request auto-rejects every other pending request on the same
           // item (the backend already does this; we mirror it here so the list matches
           // without a full refetch).
@@ -143,7 +166,9 @@ export default function Requests() {
         <div className="requests-list">
           {displayedList.map((reqItem) => {
             const isPending = reqItem.status === "pending";
+            const isAccepted = reqItem.status === "accepted";
             const statusClass = `req-status req-status-${reqItem.status}`;
+            const whatsAppLink = isAccepted ? buildWhatsAppLink(reqItem) : "";
 
             return (
               <div key={reqItem.id} className="request-card">
@@ -193,6 +218,28 @@ export default function Requests() {
                     >
                       Reject
                     </button>
+                  </div>
+                )}
+
+                {/* Contact handoff: once the seller accepts, the buyer can reach them
+                    on WhatsApp. The number only ever reaches the client at this point
+                    (see requestController.publicRequest on the backend). */}
+                {activeTab === "sent" && isAccepted && (
+                  <div className="request-actions">
+                    {whatsAppLink ? (
+                      <a
+                        href={whatsAppLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn btn-primary"
+                      >
+                        Message {reqItem.sellerName} on WhatsApp
+                      </a>
+                    ) : (
+                      <p className="figma-muted">
+                        Accepted — but {reqItem.sellerName} has no phone number on file yet.
+                      </p>
+                    )}
                   </div>
                 )}
               </div>

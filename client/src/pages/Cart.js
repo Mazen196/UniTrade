@@ -12,9 +12,12 @@ export default function Cart() {
   const [clearing, setClearing] = useState(false);
   const [actionError, setActionError] = useState("");
 
-  // حالة زرار "Request to buy" لكل عنصر على حدة
+  // حالة زرار "Request to buy" / "Cancel request" لكل عنصر، جاية من السيرفر مش من
+  // state محلي بس — عشان تفضل صح لو عملت refresh أو قفلت الصفحة ورجعت.
+  // itemId -> { id, offerPrice } لو فيه طلب pending، أو مش موجود خالص لو لأ.
+  const [pendingByItem, setPendingByItem] = useState({});
+  const [loadingPending, setLoadingPending] = useState(false);
   const [requestingId, setRequestingId] = useState(null);
-  const [requestedIds, setRequestedIds] = useState(new Set());
   const [requestErrors, setRequestErrors] = useState({});
 
   // Always show a fresh cart when the page opens (no manual refresh needed)
@@ -22,6 +25,33 @@ export default function Cart() {
     refreshCart();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // One call for every item currently in the cart, instead of one call per item.
+  // Keyed off the sorted list of item ids (not the cartItems array itself) so it
+  // only re-fires when the actual set of items changes, not on every re-render.
+  const itemIdsKey = cartItems.map((it) => it.id).sort().join(",");
+
+  useEffect(() => {
+    if (!itemIdsKey) {
+      setPendingByItem({});
+      return;
+    }
+    let active = true;
+    setLoadingPending(true);
+    api(`/requests/mine?itemIds=${encodeURIComponent(itemIdsKey)}`)
+      .then((data) => {
+        if (active) setPendingByItem(data.requests || {});
+      })
+      .catch(() => {
+        if (active) setPendingByItem({});
+      })
+      .finally(() => {
+        if (active) setLoadingPending(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [itemIdsKey]);
 
   const goToItem = (id) => navigate(`/items/${id}`);
 
@@ -48,10 +78,35 @@ export default function Cart() {
     setRequestErrors((prev) => ({ ...prev, [item.id]: "" }));
     setRequestingId(item.id);
     try {
-      await api("/requests", { method: "POST", body: { itemId: item.id, message: "", offerPrice: item.price } });
-      setRequestedIds((prev) => new Set(prev).add(item.id));
+      const data = await api("/requests", { method: "POST", body: { itemId: item.id, message: "", offerPrice: item.price } });
+      setPendingByItem((prev) => ({
+        ...prev,
+        [item.id]: data.request
+          ? { id: data.request.id, offerPrice: data.request.offerPrice }
+          : { id: null, offerPrice: item.price },
+      }));
     } catch (err) {
       setRequestErrors((prev) => ({ ...prev, [item.id]: err.message || "Could not send request" }));
+    } finally {
+      setRequestingId(null);
+    }
+  };
+
+  // DELETE /api/requests/:id — cancels the pending request behind this item.
+  const handleCancelRequest = async (item) => {
+    const pending = pendingByItem[item.id];
+    if (!pending?.id) return;
+    setRequestErrors((prev) => ({ ...prev, [item.id]: "" }));
+    setRequestingId(item.id);
+    try {
+      await api(`/requests/${pending.id}`, { method: "DELETE" });
+      setPendingByItem((prev) => {
+        const next = { ...prev };
+        delete next[item.id];
+        return next;
+      });
+    } catch (err) {
+      setRequestErrors((prev) => ({ ...prev, [item.id]: err.message || "Could not cancel request" }));
     } finally {
       setRequestingId(null);
     }
@@ -132,7 +187,7 @@ export default function Cart() {
           {cartItems.map((item) => {
             const isSold = Boolean(item.raw?.status) && item.raw.status !== "available";
             const isRequesting = requestingId === item.id;
-            const isRequested = requestedIds.has(item.id);
+            const pending = pendingByItem[item.id];
             const requestError = requestErrors[item.id];
 
             return (
@@ -182,6 +237,11 @@ export default function Cart() {
                         No longer available
                       </p>
                     )}
+                    {pending && (
+                      <p style={{ margin: "4px 0 0", color: "#166534", fontSize: "0.8rem" }}>
+                        Offer sent: {pending.offerPrice} EGP — awaiting seller
+                      </p>
+                    )}
                     {requestError && (
                       <p style={{ margin: "4px 0 0", color: "#b91c1c", fontSize: "0.8rem" }}>
                         {requestError}
@@ -193,24 +253,30 @@ export default function Cart() {
                 <div style={{ display: "flex", flexDirection: "column", gap: "8px", alignItems: "stretch" }}>
                   <button
                     type="button"
-                    disabled={isSold || isRequesting || isRequested}
+                    disabled={isSold || isRequesting || loadingPending}
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleRequest(item);
+                      pending ? handleCancelRequest(item) : handleRequest(item);
                     }}
                     style={{
-                      background: isRequested ? "#dcfce7" : "#f97316",
-                      color: isRequested ? "#166534" : "#fff",
+                      background: pending ? "#dcfce7" : "#f97316",
+                      color: pending ? "#166534" : "#fff",
                       border: "none",
                       borderRadius: "8px",
                       padding: "8px 14px",
-                      cursor: isSold || isRequesting || isRequested ? "default" : "pointer",
+                      cursor: isSold || isRequesting || loadingPending ? "default" : "pointer",
                       fontWeight: 600,
                       opacity: isSold ? 0.6 : 1,
                       whiteSpace: "nowrap",
                     }}
                   >
-                    {isRequesting ? "Sending..." : isRequested ? "Requested ✓" : "Request to buy"}
+                    {isRequesting
+                      ? pending
+                        ? "Cancelling..."
+                        : "Sending..."
+                      : pending
+                      ? "Cancel request"
+                      : "Request to buy"}
                   </button>
 
                   <button

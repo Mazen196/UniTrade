@@ -24,6 +24,13 @@ export default function ItemDetails() {
   const [requesting, setRequesting] = useState(false);
   const [reporting, setReporting] = useState(false);
 
+  // My own pending request for this item, as known by the server — not just local
+  // state — so "Request to buy" still reads "Cancel request" after a refresh or a
+  // visit from somewhere else. null = no pending request (or still checking).
+  const [pendingRequest, setPendingRequest] = useState(null);
+  const [checkingRequest, setCheckingRequest] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+
   useEffect(() => {
     let active = true;
     async function loadItem() {
@@ -50,6 +57,38 @@ export default function ItemDetails() {
     if (item && !requestOfferPrice) setRequestOfferPrice(String(item.price));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item]);
+
+  // Once the item (and the seller it belongs to) is known, ask the server whether
+  // I already have a pending request on it. Skipped for the owner, who can never
+  // request their own item.
+  useEffect(() => {
+    if (!item || !user) {
+      setPendingRequest(null);
+      return;
+    }
+    const sellerIdLocal = String(item.seller?._id || item.seller?.id || item.seller || "");
+    const userIdLocal = String(user?._id || user?.id || "");
+    if (sellerIdLocal && sellerIdLocal === userIdLocal) {
+      setPendingRequest(null);
+      return;
+    }
+
+    let active = true;
+    setCheckingRequest(true);
+    api(`/requests/item/${id}`)
+      .then((data) => {
+        if (active) setPendingRequest(data.request || null);
+      })
+      .catch(() => {
+        if (active) setPendingRequest(null);
+      })
+      .finally(() => {
+        if (active) setCheckingRequest(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [item, user, id]);
 
   if (loading) return <div className="page-section"><p className="state-message">Loading item...</p></div>;
 
@@ -116,11 +155,16 @@ export default function ItemDetails() {
       setRequesting(true);
       setMessage("");
 
-      await api("/requests", {
+      const data = await api("/requests", {
         method: "POST",
         body: { itemId: id, message: trimmedMessage, offerPrice: Number(requestOfferPrice) },
       });
 
+      setPendingRequest(
+        data.request
+          ? { id: data.request.id, offerPrice: data.request.offerPrice, message: data.request.message }
+          : { id: null, offerPrice: Number(requestOfferPrice) }
+      );
       setMessage("Request sent ✓ The seller will answer it. Follow it from the Requests page.");
       setShowRequest(false);
       setRequestMessage("");
@@ -128,6 +172,21 @@ export default function ItemDetails() {
       setMessage(err.message || "Could not send the request");
     } finally {
       setRequesting(false);
+    }
+  }
+
+  async function handleCancelRequest() {
+    if (!pendingRequest?.id) return;
+    try {
+      setCancelling(true);
+      setMessage("");
+      await api(`/requests/${pendingRequest.id}`, { method: "DELETE" });
+      setPendingRequest(null);
+      setMessage("Request cancelled.");
+    } catch (err) {
+      setMessage(err.message || "Could not cancel the request");
+    } finally {
+      setCancelling(false);
     }
   }
 
@@ -200,9 +259,21 @@ export default function ItemDetails() {
               <div className="buy-actions">
                 <button
                   className="btn btn-primary"
-                  onClick={() => (user ? setShowRequest(!showRequest) : navigate("/login"))}
+                  disabled={checkingRequest || cancelling}
+                  onClick={() => {
+                    if (!user) return navigate("/login");
+                    if (pendingRequest) {
+                      handleCancelRequest();
+                    } else {
+                      setShowRequest(!showRequest);
+                    }
+                  }}
                 >
-                  Request to buy
+                  {pendingRequest
+                    ? cancelling
+                      ? "Cancelling..."
+                      : "Cancel request"
+                    : "Request to buy"}
                 </button>
                 <button className="btn btn-outline" onClick={handleAddToCart} disabled={adding}>
                   {adding ? "Adding..." : "Add to Cart"}
@@ -214,7 +285,13 @@ export default function ItemDetails() {
                 )}
               </div>
 
-              {showRequest && (
+              {pendingRequest && (
+                <p className="state-message">
+                  You offered {pendingRequest.offerPrice} EGP — waiting for the seller to respond.
+                </p>
+              )}
+
+              {showRequest && !pendingRequest && (
                 <div className="request-box">
                   <Field
                     label="Your offer (EGP)"
