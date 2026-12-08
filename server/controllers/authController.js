@@ -47,6 +47,7 @@ exports.login = async (req, res) => {
     const user = await User.findOne({ email: email.toLowerCase() });
     const match = user && (await bcrypt.compare(password, user.password));
     if (!match) return res.status(401).json({ message: "Incorrect email or password" });
+    if (user.isBanned) return res.status(403).json({ message: "This account is banned" });
 
     res.json({ token: makeToken(user._id), user: publicUser(user) });
   } catch (err) {

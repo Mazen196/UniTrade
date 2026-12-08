@@ -11,6 +11,7 @@ module.exports = async function protect(req, res, next) {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     const user = await User.findById(decoded.id).select("-password");
     if (!user) return res.status(401).json({ message: "User no longer exists" });
+    if (user.isBanned) return res.status(403).json({ message: "This account is banned" });
     req.user = user;
     next();
   } catch {

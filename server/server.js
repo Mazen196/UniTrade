@@ -42,6 +42,8 @@ app.use("/api/cart", require("./routes/cartRoutes"));
 app.use("/api/users", require("./routes/userRoutes"));
 app.use("/api/requests", require("./routes/requestRoutes"));
 app.use("/api/items", require("./routes/itemRoutes"));
+app.use("/api/admin", require("./routes/adminRoutes"));
+app.use("/api/reports", require("./routes/reportRoutes"));
 app.use((req, res) => res.status(404).json({ message: "Route not found" }));
 
 const PORT = process.env.PORT || 5000;
