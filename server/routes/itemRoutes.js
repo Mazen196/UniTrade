@@ -2,13 +2,15 @@
   const router = express.Router();
 
   const {
-    getItems,
-    getMyItems,
-    getItemById,
-    createItem,
-    updateItem,
-    deleteItem,
-  } = require("../controllers/itemController");
+  getItems,
+  getMyItems,
+  getItemById,
+  createItem,
+  updateItem,
+  deleteItem,
+  blockItem,
+  getBlockedItems,
+} = require("../controllers/itemController");
 
   const protect = require("../middleware/auth");
   const { adminOnly } = require("../middleware/auth");
