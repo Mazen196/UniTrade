@@ -1,42 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../utils/api";
-import { useAuth } from "../context/AuthContext";
-
-const MOCK_REQUESTS_KEY = "unitrade_mock_requests";
-const MOCK_SOLD_ITEMS_KEY = "unitrade_mock_sold_items";
-
-function loadMockRequests() {
-  try {
-    const raw = localStorage.getItem(MOCK_REQUESTS_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveMockRequests(list) {
-  try {
-    localStorage.setItem(MOCK_REQUESTS_KEY, JSON.stringify(list));
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-function markItemSoldLocally(itemId) {
-  if (!itemId) return;
-  try {
-    const raw = localStorage.getItem(MOCK_SOLD_ITEMS_KEY);
-    const ids = raw ? JSON.parse(raw) : [];
-    const strId = String(itemId);
-    if (!ids.includes(strId)) {
-      ids.push(strId);
-      localStorage.setItem(MOCK_SOLD_ITEMS_KEY, JSON.stringify(ids));
-    }
-  } catch {
-    // Ignore storage errors
-  }
-}
 
 function normalizeRequest(req) {
   const itemObj = typeof req.item === "object" && req.item !== null ? req.item : null;
@@ -48,6 +12,7 @@ function normalizeRequest(req) {
     itemId: String(req.itemId || itemObj?._id || itemObj?.id || req.item || ""),
     itemTitle: req.itemTitle || itemObj?.title || itemObj?.name || "Item",
     itemPrice: Number(req.itemPrice ?? itemObj?.price ?? 0) || 0,
+    offerPrice: Number(req.offerPrice ?? 0) || 0,
     sellerId: String(req.sellerId || sellerObj?._id || sellerObj?.id || req.seller || ""),
     sellerName: req.sellerName || sellerObj?.name || "Seller",
     buyerId: String(req.buyerId || buyerObj?._id || buyerObj?.id || req.buyer || ""),
@@ -55,19 +20,16 @@ function normalizeRequest(req) {
     message: req.message || "",
     status: String(req.status || "pending").toLowerCase(),
     createdAt: req.createdAt || "",
-    isMock: Boolean(req.isMock),
   };
 }
 
 export default function Requests() {
-  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState("received");
-  const [requests, setRequests] = useState([]);
+  const [sentRequests, setSentRequests] = useState([]);
+  const [receivedRequests, setReceivedRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState("");
   const [busyId, setBusyId] = useState(null);
-
-  const currentUserId = String(user?._id || user?.id || "");
 
   useEffect(() => {
     let active = true;
@@ -75,33 +37,17 @@ export default function Requests() {
     async function fetchRequests() {
       setLoading(true);
       setFeedback("");
-      const mockList = loadMockRequests().map(normalizeRequest);
-
       try {
-        const data = await api("/requests");
+        const [sentData, receivedData] = await Promise.all([
+          api("/requests/sent"),
+          api("/requests/received"),
+        ]);
         if (!active) return;
-
-        const apiList = Array.isArray(data)
-          ? data
-          : Array.isArray(data?.requests)
-          ? data.requests
-          : [];
-
-        const normalizedApi = apiList.map(normalizeRequest);
-        const existingIds = new Set(normalizedApi.map((r) => r.id));
-        const merged = [
-          ...normalizedApi,
-          ...mockList.filter((m) => !existingIds.has(m.id)),
-        ];
-
-        setRequests(merged);
-      } catch {
+        setSentRequests((sentData.requests || []).map(normalizeRequest));
+        setReceivedRequests((receivedData.requests || []).map(normalizeRequest));
+      } catch (err) {
         if (!active) return;
-        // لو الـ API بتاع /requests لسه مش جاهز، نعرض الطلبات التجريبية عشان نختبر الشاشة
-        setRequests(mockList);
-        if (mockList.length > 0) {
-          setFeedback("Showing local/mock requests until the backend /requests endpoint is ready.");
-        }
+        setFeedback(err.message || "Could not load your requests");
       } finally {
         if (active) setLoading(false);
       }
@@ -113,85 +59,37 @@ export default function Requests() {
     };
   }, []);
 
-  const sentRequests = useMemo(() => {
-    if (!currentUserId) return requests;
-    return requests.filter((r) => r.buyerId === currentUserId);
-  }, [requests, currentUserId]);
-
-  const receivedRequests = useMemo(() => {
-    if (!currentUserId) return requests;
-    return requests.filter((r) => r.sellerId === currentUserId);
-  }, [requests, currentUserId]);
-
-  async function updateItemToSold(itemId) {
-    if (!itemId) return;
-    markItemSoldLocally(itemId);
-    try {
-      await api(`/items/${itemId}`, {
-        method: "PATCH",
-        body: { status: "sold" },
-      });
-    } catch {
-      try {
-        await api(`/items/${itemId}`, {
-          method: "PUT",
-          body: { status: "sold" },
-        });
-      } catch {
-        // لو الـ endpoint لسه مش جاهز في الباك-إند نكتفي بالتحديث التجريبي
-      }
-    }
-  }
-
   async function handleDecision(reqItem, decision) {
     // decision: "accepted" | "rejected"
     setBusyId(reqItem.id);
     setFeedback("");
 
-    const endpointAction = decision === "accepted" ? "accept" : "reject";
-
     try {
-      await api(`/requests/${reqItem.id}/${endpointAction}`, {
-        method: "PATCH",
-      });
-    } catch {
-      try {
-        await api(`/requests/${reqItem.id}`, {
-          method: "PATCH",
-          body: { status: decision },
-        });
-      } catch {
-        // Fallback محلي لو الـ API لسه مش جاهز
-      }
+      await api(`/requests/${reqItem.id}`, { method: "PUT", body: { status: decision } });
+
+      setReceivedRequests((prev) =>
+        prev.map((r) => {
+          if (r.id === reqItem.id) return { ...r, status: decision };
+          // Accepting one request auto-rejects every other pending request on the same
+          // item (the backend already does this; we mirror it here so the list matches
+          // without a full refetch).
+          if (decision === "accepted" && r.itemId && r.itemId === reqItem.itemId && r.status === "pending") {
+            return { ...r, status: "rejected" };
+          }
+          return r;
+        })
+      );
+
+      setFeedback(
+        decision === "accepted"
+          ? `Accepted request for "${reqItem.itemTitle}". Item is now marked as Sold.`
+          : `Rejected request for "${reqItem.itemTitle}".`
+      );
+    } catch (err) {
+      setFeedback(err.message || "Could not update the request");
+    } finally {
+      setBusyId(null);
     }
-
-    if (decision === "accepted") {
-      await updateItemToSold(reqItem.itemId);
-    }
-
-    setRequests((prev) => {
-      const updated = prev.map((r) => {
-        if (r.id === reqItem.id) {
-          return { ...r, status: decision };
-        }
-        // لو اتقبل طلب على نفس الإعلان، نخلي باقي الطلبات المعلقة عليه مرفوضة تلقائياً
-        if (decision === "accepted" && r.itemId && r.itemId === reqItem.itemId && r.status === "pending") {
-          return { ...r, status: "rejected" };
-        }
-        return r;
-      });
-
-      const mocksOnly = updated.filter((r) => r.isMock || String(r.id).startsWith("mock-"));
-      saveMockRequests(mocksOnly);
-      return updated;
-    });
-
-    setFeedback(
-      decision === "accepted"
-        ? `Accepted request for "${reqItem.itemTitle}". Item is now marked as Sold.`
-        : `Rejected request for "${reqItem.itemTitle}".`
-    );
-    setBusyId(null);
   }
 
   const displayedList = activeTab === "sent" ? sentRequests : receivedRequests;
@@ -259,7 +157,9 @@ export default function Requests() {
                       )}
                     </h3>
                     <p className="request-meta">
-                      {reqItem.itemPrice > 0 && <strong>{reqItem.itemPrice} EGP · </strong>}
+                      {reqItem.itemPrice > 0 && <>Listed: <strong>{reqItem.itemPrice} EGP</strong> · </>}
+                      Offer: <strong>{reqItem.offerPrice} EGP</strong>
+                      {" · "}
                       {activeTab === "received" ? (
                         <>Buyer: <strong>{reqItem.buyerName}</strong></>
                       ) : (

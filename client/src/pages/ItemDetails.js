@@ -3,19 +3,9 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../utils/api";
 import { useAuth } from "../context/AuthContext";
 import StarRating from "../components/StarRating";
+import Field from "../components/Field";
 import { itemImage, imgFallback } from "../utils/image";
-
-const MOCK_REQUESTS_KEY = "unitrade_mock_requests";
-
-function saveMockRequest(newRequest) {
-  try {
-    const existing = JSON.parse(localStorage.getItem(MOCK_REQUESTS_KEY) || "[]");
-    const updated = [newRequest, ...existing];
-    localStorage.setItem(MOCK_REQUESTS_KEY, JSON.stringify(updated));
-  } catch {
-    // Ignore storage errors in restricted browser contexts
-  }
-}
+import { validatePrice } from "../utils/validators";
 
 export default function ItemDetails() {
   const { id } = useParams();
@@ -30,6 +20,7 @@ export default function ItemDetails() {
 
   const [showRequest, setShowRequest] = useState(false);
   const [requestMessage, setRequestMessage] = useState("");
+  const [requestOfferPrice, setRequestOfferPrice] = useState("");
   const [requesting, setRequesting] = useState(false);
   const [reporting, setReporting] = useState(false);
 
@@ -52,6 +43,13 @@ export default function ItemDetails() {
       active = false;
     };
   }, [id]);
+
+  // Prefill the offer with the listed price once the item loads, so the buyer only
+  // has to change it if they want to offer something different.
+  useEffect(() => {
+    if (item && !requestOfferPrice) setRequestOfferPrice(String(item.price));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item]);
 
   if (loading) return <div className="page-section"><p className="state-message">Loading item...</p></div>;
 
@@ -108,6 +106,11 @@ export default function ItemDetails() {
   async function handleRequest() {
     if (!user) return navigate("/login");
     const trimmedMessage = requestMessage.trim();
+    const offerError = validatePrice(requestOfferPrice);
+    if (offerError) {
+      setMessage(offerError);
+      return;
+    }
 
     try {
       setRequesting(true);
@@ -115,36 +118,14 @@ export default function ItemDetails() {
 
       await api("/requests", {
         method: "POST",
-        body: { itemId: id, message: trimmedMessage },
+        body: { itemId: id, message: trimmedMessage, offerPrice: Number(requestOfferPrice) },
       });
 
       setMessage("Request sent ✓ The seller will answer it. Follow it from the Requests page.");
       setShowRequest(false);
       setRequestMessage("");
     } catch (err) {
-      // بيانات تجريبية لحين جاهزية endpoint الـ requests من الباك-إند
-      const mockReq = {
-        id: `mock-${Date.now()}`,
-        itemId: id,
-        itemTitle: item.title || "Item",
-        itemPrice: Number(item.price ?? 0) || 0,
-        itemStatus: item.status || "available",
-        sellerId,
-        sellerName,
-        buyerId: userId,
-        buyerName: user?.name || user?.email || "Student buyer",
-        message: trimmedMessage,
-        status: "pending",
-        createdAt: new Date().toISOString(),
-        isMock: true,
-      };
-      saveMockRequest(mockReq);
-
-      setMessage(
-        "Request saved as mock data (API endpoint not ready yet). You can view it in Requests."
-      );
-      setShowRequest(false);
-      setRequestMessage("");
+      setMessage(err.message || "Could not send the request");
     } finally {
       setRequesting(false);
     }
@@ -160,6 +141,7 @@ export default function ItemDetails() {
     }
   }
 
+  // coment
   return (
     <div className="page-section">
       <p className="breadcrumb">
@@ -234,6 +216,13 @@ export default function ItemDetails() {
 
               {showRequest && (
                 <div className="request-box">
+                  <Field
+                    label="Your offer (EGP)"
+                    name="offerPrice"
+                    type="number"
+                    value={requestOfferPrice}
+                    onChange={(e) => setRequestOfferPrice(e.target.value)}
+                  />
                   <textarea
                     className="plain-textarea"
                     rows="3"

@@ -19,6 +19,7 @@ export default function Navbar() {
   const [cartPulse, setCartPulse] = useState(false);
   const previousCount = useRef(count);
   const [pendingReports, setPendingReports] = useState(0);
+  const [pendingRequests, setPendingRequests] = useState(0);
   const isAdmin = Boolean(user && user.role === "admin");
 
   useEffect(() => {
@@ -38,6 +39,26 @@ export default function Navbar() {
       active = false;
     };
   }, [isAdmin]);
+
+  // Small counter on "Requests", same idea as the Cart badge: how many
+  // purchase requests are waiting for this seller to accept/reject.
+  useEffect(() => {
+    if (!user || isAdmin) {
+      setPendingRequests(0);
+      return;
+    }
+    let active = true;
+    api("/requests/received?status=pending")
+      .then((data) => {
+        if (!active) return;
+        const list = Array.isArray(data.requests) ? data.requests : [];
+        setPendingRequests(typeof data.count === "number" ? data.count : list.length);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user, isAdmin]);
   const searchWrapRef = useRef(null);
 
   useEffect(() => {
@@ -150,7 +171,9 @@ const goToSearch = (query = searchQuery) => {
             ) : (
               <>
                 <NavLink to="/my-items" onClick={() => setMenuOpen(false)}>My Items</NavLink>
-                <NavLink to="/requests" onClick={() => setMenuOpen(false)}>Requests</NavLink>
+                <NavLink to="/requests" className="cart-link" onClick={() => setMenuOpen(false)}>
+                  Requests <span className="cart-badge">{pendingRequests}</span>
+                </NavLink>
                 <NavLink to="/cart" className="cart-link" onClick={() => setMenuOpen(false)}>Cart <span className={`cart-badge ${cartPulse ? "cart-badge-pulse" : ""}`}>{count}</span></NavLink>
               </>
             )}

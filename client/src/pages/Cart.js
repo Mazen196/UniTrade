@@ -42,11 +42,13 @@ export default function Cart() {
   };
 
   // POST /api/requests (نفس الـ endpoint اللي بتستخدمه ItemDetails.js)
+  // Quick "Request to buy" from the cart has no field to customize the offer,
+  // so it offers the full listed price by default.
   const handleRequest = async (item) => {
     setRequestErrors((prev) => ({ ...prev, [item.id]: "" }));
     setRequestingId(item.id);
     try {
-      await api("/requests", { method: "POST", body: { itemId: item.id, message: "" } });
+      await api("/requests", { method: "POST", body: { itemId: item.id, message: "", offerPrice: item.price } });
       setRequestedIds((prev) => new Set(prev).add(item.id));
     } catch (err) {
       setRequestErrors((prev) => ({ ...prev, [item.id]: err.message || "Could not send request" }));
