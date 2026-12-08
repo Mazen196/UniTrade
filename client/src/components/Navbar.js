@@ -66,12 +66,19 @@ export default function Navbar() {
     navigate("/login");
   };
 
-  const goToSearch = (query = searchQuery) => {
-    const trimmed = query.trim();
-    setSuggestionsOpen(false);
-    setMenuOpen(false);
-    navigate(trimmed ? `/items?q=${encodeURIComponent(trimmed)}` : "/items");
-  };
+  
+const goToSearch = (query = searchQuery) => {
+  const trimmed = query.trim();
+  setSuggestionsOpen(false);
+  setMenuOpen(false);
+
+  navigate(
+    trimmed
+      ? `/search?q=${encodeURIComponent(trimmed)}`
+      : "/search"
+  );
+};
+
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -123,7 +130,7 @@ export default function Navbar() {
               </button>
             )}
             {matchingCategories.map((category) => (
-              <button type="button" key={category} onClick={() => { setSuggestionsOpen(false); setMenuOpen(false); navigate(`/items?category=${encodeURIComponent(category)}`); }}>
+              <button type="button" key={category} onClick={() => { setSuggestionsOpen(false); setMenuOpen(false); navigate(`/search?category=${encodeURIComponent(category)}`); }}>
                 <span aria-hidden="true">▦</span><span>{category}</span><small>Category</small>
               </button>
             ))}
