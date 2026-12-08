@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../utils/api";
+import ReviewForm from "../components/ReviewForm";
 
 function normalizeRequest(req) {
   const itemObj = typeof req.item === "object" && req.item !== null ? req.item : null;
@@ -12,6 +13,8 @@ function normalizeRequest(req) {
     itemId: String(req.itemId || itemObj?._id || itemObj?.id || req.item || ""),
     itemTitle: req.itemTitle || itemObj?.title || itemObj?.name || "Item",
     itemPrice: Number(req.itemPrice ?? itemObj?.price ?? 0) || 0,
+    // "available" | "reserved" | "sold" (see requestController.answerRequest / completeRequest)
+    itemStatus: String(req.itemStatus || itemObj?.status || "available"),
     offerPrice: Number(req.offerPrice ?? 0) || 0,
     sellerId: String(req.sellerId || sellerObj?._id || sellerObj?.id || req.seller || ""),
     sellerName: req.sellerName || sellerObj?.name || "Seller",
@@ -22,6 +25,9 @@ function normalizeRequest(req) {
     buyerName: req.buyerName || buyerObj?.name || buyerObj?.email || "Buyer",
     message: req.message || "",
     status: String(req.status || "pending").toLowerCase(),
+    // True once the buyer already left a review for this purchase (see
+    // requestController.publicRequest / reviewedSet) — hides the review form.
+    reviewed: Boolean(req.reviewed),
     createdAt: req.createdAt || "",
   };
 }
@@ -81,8 +87,10 @@ export default function Requests() {
     };
   }, []);
 
+  // decision: "accepted" | "rejected". Also used to CANCEL an already-accepted
+  // request (status "accepted" -> "rejected") as long as the item is still just
+  // "reserved" — the backend only allows that while Done hasn't been pressed yet.
   async function handleDecision(reqItem, decision) {
-    // decision: "accepted" | "rejected"
     setBusyId(reqItem.id);
     setFeedback("");
 
@@ -105,14 +113,43 @@ export default function Requests() {
 
       setFeedback(
         decision === "accepted"
-          ? `Accepted request for "${reqItem.itemTitle}". Item is now marked as Sold.`
-          : `Rejected request for "${reqItem.itemTitle}".`
+          ? `Accepted request for "${reqItem.itemTitle}". Item is reserved — hit Done once the handoff is done.`
+          : `Cancelled the request for "${reqItem.itemTitle}".`
       );
     } catch (err) {
       setFeedback(err.message || "Could not update the request");
     } finally {
       setBusyId(null);
     }
+  }
+
+  // The "Done" button: finalizes an accepted sale (item "reserved" -> "sold"),
+  // which is what unlocks the review form on the buyer's "Sent" tab.
+  async function handleComplete(reqItem) {
+    setBusyId(reqItem.id);
+    setFeedback("");
+
+    try {
+      const data = await api(`/requests/${reqItem.id}/complete`, { method: "PUT" });
+      const updated = data.request ? normalizeRequest(data.request) : null;
+
+      setReceivedRequests((prev) =>
+        prev.map((r) => (r.id === reqItem.id ? updated || { ...r, itemStatus: "sold" } : r))
+      );
+
+      setFeedback(`Marked "${reqItem.itemTitle}" as done. The buyer can now leave a review.`);
+    } catch (err) {
+      setFeedback(err.message || "Could not mark this request as done");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  function handleReviewSubmitted(reqItem) {
+    setSentRequests((prev) =>
+      prev.map((r) => (r.id === reqItem.id ? { ...r, reviewed: true } : r))
+    );
+    setFeedback(`Thanks! Your review for "${reqItem.itemTitle}" was submitted.`);
   }
 
   const displayedList = activeTab === "sent" ? sentRequests : receivedRequests;
@@ -167,8 +204,10 @@ export default function Requests() {
           {displayedList.map((reqItem) => {
             const isPending = reqItem.status === "pending";
             const isAccepted = reqItem.status === "accepted";
+            const isReserved = isAccepted && reqItem.itemStatus !== "sold";
+            const isDone = isAccepted && reqItem.itemStatus === "sold";
             const statusClass = `req-status req-status-${reqItem.status}`;
-            const whatsAppLink = isAccepted ? buildWhatsAppLink(reqItem) : "";
+            const whatsAppLink = isReserved ? buildWhatsAppLink(reqItem) : "";
 
             return (
               <div key={reqItem.id} className="request-card">
@@ -193,7 +232,9 @@ export default function Requests() {
                     </p>
                   </div>
 
-                  <span className={statusClass}>{reqItem.status.toUpperCase()}</span>
+                  <span className={statusClass}>
+                    {isDone ? "DONE" : reqItem.status.toUpperCase()}
+                  </span>
                 </div>
 
                 <p className="request-msg">
@@ -216,15 +257,41 @@ export default function Requests() {
                       disabled={busyId === reqItem.id}
                       onClick={() => handleDecision(reqItem, "rejected")}
                     >
-                      Reject
+                      Cancel
                     </button>
                   </div>
                 )}
 
+                {activeTab === "received" && isReserved && (
+                  <div className="request-actions">
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={busyId === reqItem.id}
+                      onClick={() => handleComplete(reqItem)}
+                    >
+                      {busyId === reqItem.id ? "Updating..." : "Done"}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      disabled={busyId === reqItem.id}
+                      onClick={() => handleDecision(reqItem, "rejected")}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
+
+                {activeTab === "received" && isDone && (
+                  <p className="figma-muted">Sale completed.</p>
+                )}
+
                 {/* Contact handoff: once the seller accepts, the buyer can reach them
-                    on WhatsApp. The number only ever reaches the client at this point
+                    on WhatsApp while the item is still reserved (not yet marked Done).
+                    The number only ever reaches the client at this point
                     (see requestController.publicRequest on the backend). */}
-                {activeTab === "sent" && isAccepted && (
+                {activeTab === "sent" && isReserved && (
                   <div className="request-actions">
                     {whatsAppLink ? (
                       <a
@@ -241,6 +308,19 @@ export default function Requests() {
                       </p>
                     )}
                   </div>
+                )}
+
+                {/* Once the seller hits Done, the item is "sold" and the buyer can rate
+                    the purchase (see reviewController.createItemReview). */}
+                {activeTab === "sent" && isDone && !reqItem.reviewed && (
+                  <ReviewForm
+                    itemId={reqItem.itemId}
+                    onSubmitted={() => handleReviewSubmitted(reqItem)}
+                  />
+                )}
+
+                {activeTab === "sent" && isDone && reqItem.reviewed && (
+                  <p className="figma-muted">You reviewed this purchase. Thank you!</p>
                 )}
               </div>
             );

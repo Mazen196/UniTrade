@@ -7,7 +7,8 @@ const Cart = require("../models/Cart");
 // "reviewed" tells the buyer's screen whether to show the "Leave a review" button
 // seller.phone is included ONLY once the request is accepted: that's the contact
 // handoff moment (see Register's note on phone + WhatsApp), so nobody can see a
-// seller's number just by sending a request.
+// seller's number just by sending a request. This stays true for BOTH item states
+// under "accepted" (reserved, waiting for the meetup; sold, after the seller hits Done).
 const publicRequest = (r, reviewedIds = new Set()) => ({
   id: r._id,
   status: r.status,
@@ -170,6 +171,15 @@ exports.getMyRequestsForItems = async (req, res) => {
 };
 
 // PUT /api/requests/:id   (protected, seller only)   body: { status: "accepted" | "rejected" }
+//
+// Two flows now share this route:
+//  1) request is still "pending": accepting RESERVES the item (not sold yet — the actual
+//     sale is finalized later with the separate "Done" action below); rejecting just
+//     declines the request and leaves the item untouched.
+//  2) request is already "accepted" but the item hasn't been marked sold yet (still
+//     "reserved"): the seller can still send status "rejected" here to cancel the sale,
+//     which frees the item back up. Once the item is "sold" this is no longer allowed —
+//     use completeRequest below for that transition instead.
 exports.answerRequest = async (req, res) => {
   try {
     const { id } = req.params;
@@ -185,27 +195,83 @@ exports.answerRequest = async (req, res) => {
     if (request.seller.toString() !== req.user._id.toString()) {
       return res.status(403).json({ message: "Only the seller can answer this request" });
     }
-    if (request.status !== "pending") return res.status(400).json({ message: "This request was already answered" });
 
-    if (status === "accepted") {
-      // Atomic: only works if the item is still available (so it can't be sold twice)
+    if (request.status === "pending") {
+      if (status === "accepted") {
+        // Atomic: only works if the item is still available. Note this RESERVES the
+        // item instead of selling it straight away — it only becomes "sold" once the
+        // seller hits Done (completeRequest), after the handoff actually happens.
+        const item = await Item.findOneAndUpdate(
+          { _id: request.item, status: "available" },
+          { status: "reserved", buyer: request.buyer },
+          { new: true }
+        );
+        if (!item) return res.status(400).json({ message: "This item is no longer available" });
+
+        // everyone else who asked for the same item is rejected, and it leaves all carts
+        await PurchaseRequest.updateMany(
+          { item: item._id, _id: { $ne: request._id }, status: "pending" },
+          { status: "rejected" }
+        );
+        await Cart.updateMany({}, { $pull: { items: item._id } });
+      }
+      request.status = status;
+    } else if (request.status === "accepted" && status === "rejected") {
+      // Cancelling after already accepting: only allowed while the item is still
+      // "reserved" (i.e. Done hasn't been pressed yet). Frees the item back up.
       const item = await Item.findOneAndUpdate(
-        { _id: request.item, status: "available" },
-        { status: "sold", buyer: request.buyer },
+        { _id: request.item, status: "reserved", buyer: request.buyer },
+        { status: "available", buyer: null },
         { new: true }
       );
-      if (!item) return res.status(400).json({ message: "This item is no longer available" });
-
-      // everyone else who asked for the same item is rejected, and it leaves all carts
-      await PurchaseRequest.updateMany(
-        { item: item._id, _id: { $ne: request._id }, status: "pending" },
-        { status: "rejected" }
-      );
-      await Cart.updateMany({}, { $pull: { items: item._id } });
+      if (!item) {
+        return res.status(400).json({ message: "This sale is already completed and can't be cancelled" });
+      }
+      request.status = "rejected";
+    } else {
+      return res.status(400).json({ message: "This request was already answered" });
     }
 
-    request.status = status;
     await request.save();
+    await request.populate([
+      { path: "item", select: "title price imageUrl status" },
+      { path: "buyer", select: "name" },
+      { path: "seller", select: "name phone" },
+    ]);
+
+    res.json({ request: publicRequest(request) });
+  } catch (err) {
+    res.status(500).json({ message: "Server error", detail: err.message });
+  }
+};
+
+// PUT /api/requests/:id/complete   (protected, seller only) - the "Done" button.
+// Finishes an accepted sale once the handoff has actually happened: flips the item
+// from "reserved" to "sold", which is what unlocks the buyer's review form
+// (see reviewController.createItemReview, which requires item.status === "sold").
+exports.completeRequest = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) return res.status(404).json({ message: "Request not found" });
+
+    const request = await PurchaseRequest.findById(id);
+    if (!request) return res.status(404).json({ message: "Request not found" });
+    if (request.seller.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: "Only the seller can mark this request as done" });
+    }
+    if (request.status !== "accepted") {
+      return res.status(400).json({ message: "Only an accepted request can be marked done" });
+    }
+
+    // Atomic: only flips reserved -> sold, so a Done call can't race with a Cancel
+    // (answerRequest above) or a second Done call.
+    const item = await Item.findOneAndUpdate(
+      { _id: request.item, status: "reserved", buyer: request.buyer },
+      { status: "sold" },
+      { new: true }
+    );
+    if (!item) return res.status(400).json({ message: "This sale isn't awaiting completion" });
+
     await request.populate([
       { path: "item", select: "title price imageUrl status" },
       { path: "buyer", select: "name" },
