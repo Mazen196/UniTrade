@@ -2,21 +2,29 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Field from "../components/Field";
 import { useAuth } from "../context/AuthContext";
-import { validateName, validateEmail, validatePassword, validateConfirm } from "../utils/validators";
+import { validateName, validateEmail, validatePhone, validatePassword, validateConfirm } from "../utils/validators";
 
 export default function Register() {
   const { register } = useAuth();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ name: "", email: "", password: "", confirm: "" });
+  const [form, setForm] = useState({ name: "", email: "", phone: "", password: "", confirm: "" });
   const [touched, setTouched] = useState({});
   const [serverError, setServerError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Phone is required at signup (unlike the profile page, where it's optional):
+  // it's how a buyer reaches this person on WhatsApp once a request is accepted.
+  const validatePhoneRequired = (value) => {
+    if (!value || !value.trim()) return "Phone number is required";
+    return validatePhone(value);
+  };
+
   const errors = {
     name: validateName(form.name),
     email: validateEmail(form.email),
+    phone: validatePhoneRequired(form.phone),
     password: validatePassword(form.password),
     confirm: validateConfirm(form.password, form.confirm),
   };
@@ -31,7 +39,7 @@ export default function Register() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setTouched({ name: true, email: true, password: true, confirm: true });
+    setTouched({ name: true, email: true, phone: true, password: true, confirm: true });
     if (hasErrors || isSubmitting) return;
     setIsSubmitting(true);
     setServerError("");
@@ -98,6 +106,21 @@ export default function Register() {
             <form className="login-form register-form" onSubmit={handleSubmit} noValidate>
               <Field label="Full name" name="name" value={form.name} onChange={handleChange} onBlur={handleBlur} error={show("name")} placeholder="Your full name" />
               <Field label="University email" name="email" type="email" value={form.email} onChange={handleChange} onBlur={handleBlur} error={show("email")} placeholder="you@university.edu" />
+
+              <Field
+                label="Phone number"
+                name="phone"
+                type="tel"
+                value={form.phone}
+                onChange={handleChange}
+                onBlur={handleBlur}
+                error={show("phone")}
+                placeholder="01012345678"
+              />
+              <p className="login-field-hint" style={{ margin: "-10px 0 14px", fontSize: "13px", color: "#64748b" }}>
+                Preferably your WhatsApp number — buyers will use it to contact you after a purchase request is accepted.
+              </p>
+
               <div className="login-password-field">
                 <Field label="Password" name="password" type={showPassword ? "text" : "password"} value={form.password} onChange={handleChange} onBlur={handleBlur} error={show("password")} placeholder="At least 6 characters" />
                 <button type="button" className="login-password-toggle" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}>{showPassword ? "Hide" : "Show"}</button>

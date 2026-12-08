@@ -22,9 +22,9 @@ export function AuthProvider({ children }) {
       .finally(() => setLoading(false));
   }, []);
 
-  const register = async ({ name, email, password }) => {
+  const register = async ({ name, email, phone, password }) => {
     try {
-      const data = await api("/auth/register", { method: "POST", body: { name, email, password } });
+      const data = await api("/auth/register", { method: "POST", body: { name, email, phone, password } });
       setToken(data.token);
       setUser(data.user);
       return { ok: true };
