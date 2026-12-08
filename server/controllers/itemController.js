@@ -37,7 +37,7 @@ exports.getItems = async (req, res) => {
       limit = 12,
     } = req.query;
 
-    const filter = { status: "available" };
+    const filter = { status: "available", isBlocked: { $ne: true } };
 
     if (category) {
       filter.category = { $regex: "^" + escapeRegex(category) + "$", $options: "i" };
@@ -374,5 +374,38 @@ exports.deleteItem = async (req, res) => {
       message: "An error occurred while deleting items",
       error: error.message,
     });
+  }
+};
+
+// @desc   Admin blocks or unblocks an item (hides it without deleting it)
+// @route  PUT /api/items/:id/block
+// @access Admin
+exports.blockItem = async (req, res) => {
+  try {
+    const item = await Item.findById(req.params.id);
+    if (!item) {
+      return res.status(404).json({ success: false, message: "Item not found" });
+    }
+    item.isBlocked = !item.isBlocked;
+    await item.save();
+    return res.status(200).json({
+      success: true,
+      message: item.isBlocked ? "Item blocked" : "Item unblocked",
+      item,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: "An error occurred", error: error.message });
+  }
+};
+
+// @desc   Admin lists the items that are currently blocked
+// @route  GET /api/items/blocked
+// @access Admin
+exports.getBlockedItems = async (req, res) => {
+  try {
+    const items = await Item.find({ isBlocked: true }).sort({ updatedAt: -1 });
+    return res.status(200).json({ success: true, count: items.length, items });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: "An error occurred", error: error.message });
   }
 };

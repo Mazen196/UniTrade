@@ -39,6 +39,7 @@ const itemSchema = new mongoose.Schema(
       enum: ["available", "sold", "reserved", "unavailable"],
       default: "available",
     },
+    isBlocked: { type: Boolean, default: false },
     seller: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
