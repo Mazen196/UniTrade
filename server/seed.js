@@ -42,13 +42,12 @@ async function seed() {
     Cart.deleteMany({}),
     PurchaseRequest.deleteMany({}),
     Item.deleteMany({}),
-    User.deleteMany({}),
   ]);
 
   const hashedPassword = await bcrypt.hash("123456", 10);
 
   // 5 users: Admin, Seller, Buyer + 2 additional campus students
-  const users = await User.insertMany([
+  const demoUsers = [
     {
       name: "Admin UniTrade",
       email: "admin@unitrade.edu",
@@ -94,7 +93,17 @@ async function seed() {
       bio: "Business student selling lightly used tech, books, and campus essentials.",
       role: "student",
     },
-  ]);
+  ];
+  // Keep any real accounts: only add the demo users if they are missing.
+  const users = [];
+  for (const u of demoUsers) {
+    const existing = await User.findOneAndUpdate(
+      { email: u.email },
+      { $setOnInsert: u },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+    users.push(existing);
+  }
 
   const [admin, seller, buyer, omar, nour] = users;
 
