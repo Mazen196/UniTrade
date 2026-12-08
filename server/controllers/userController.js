@@ -3,6 +3,7 @@ const User = require("../models/User");
 const Item = require("../models/Item");
 const Review = require("../models/Review");
 const { getSellerReviewStats } = require("../utils/reviewStats");
+const { isTrustedSeller } = require("../utils/trustBadge");
 const { publicReview } = require("./reviewController");
 
 // GET /api/users/:id   (public) - profile with average rating and the 2 latest reviews
@@ -15,7 +16,7 @@ exports.getUserProfile = async (req, res) => {
     const user = await User.findById(id).select("name faculty bio avatar createdAt");
     if (!user) return res.status(404).json({ message: "User not found" });
 
-    const [stats, itemsCount, latest] = await Promise.all([
+    const [stats, itemsCount, latest, isTrusted] = await Promise.all([
       getSellerReviewStats(id),
       Item.countDocuments({ seller: id, status: "available" }),
       Review.find({ seller: id })
@@ -23,6 +24,7 @@ exports.getUserProfile = async (req, res) => {
         .populate("item", "title")
         .sort({ createdAt: -1 })
         .limit(2),
+      isTrustedSeller(id),
     ]);
 
     res.json({
@@ -36,6 +38,7 @@ exports.getUserProfile = async (req, res) => {
         averageRating: stats.average,
         reviewsCount: stats.count,
         itemsCount,
+        isTrustedSeller: isTrusted,
         latestReviews: latest.map(publicReview),
       },
     });
