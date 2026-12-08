@@ -271,7 +271,7 @@ exports.updateItem = async (req, res) => {
       });
     }
 
-    if (item.seller.toString() !== userId.toString()) {
+    if (item.seller.toString() !== userId.toString() && req.user.role !== "admin") {
       return res.status(403).json({
         success: false,
         message: "Not allowed: you are not the owner of this item",
