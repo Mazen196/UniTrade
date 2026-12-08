@@ -111,6 +111,12 @@ export default function ItemDetails() {
   const canDelete = isOwner || isAdmin;
   const sellerName = item.seller?.name || "Student seller";
   const isSold = item.status === "sold" || item.status === "SOLD";
+  // Accepted but not yet marked Done by the seller (see requestController.answerRequest /
+  // completeRequest) — hidden from browsing and not purchasable by anyone else meanwhile.
+  const isReserved = item.status === "reserved" || item.status === "RESERVED";
+  // Only a non-admin owner loses the delete button while a sale is in progress — an
+  // admin can still remove a reserved/sold listing (matches itemController.deleteItem).
+  const canShowDeleteButton = isAdmin || (!isSold && !isReserved);
 
   async function handleReport() {
     if (!user) return navigate("/login");
@@ -210,7 +216,9 @@ export default function ItemDetails() {
       <div className="item-details">
         <div className="item-details-image">
           <img src={itemImage(item)} alt={item.title} onError={imgFallback} />
-          {isSold && <span className="sold-ribbon">SOLD</span>}
+          {(isSold || isReserved) && (
+            <span className="sold-ribbon">{isSold ? "SOLD" : "RESERVED"}</span>
+          )}
         </div>
 
         <div className="item-details-info">
@@ -246,14 +254,21 @@ export default function ItemDetails() {
           {canDelete ? (
             <div className="owner-actions">
               {isOwner && <Link className="btn btn-primary" to={`/items/${id}/edit`}>Edit item</Link>}
-              {!isSold && (
+              {canShowDeleteButton && (
                 <button className="btn-delete" onClick={handleDelete}>
                   {isAdmin && !isOwner ? "Delete item (Admin)" : "Delete item"}
                 </button>
               )}
+              {isReserved && (
+                <p className="state-message">
+                  This item is reserved for a buyer — manage the sale from your Requests page.
+                </p>
+              )}
             </div>
           ) : isSold ? (
             <button className="btn btn-primary btn-wide" disabled>Sold</button>
+          ) : isReserved ? (
+            <button className="btn btn-primary btn-wide" disabled>Reserved</button>
           ) : (
             <>
               <div className="buy-actions">

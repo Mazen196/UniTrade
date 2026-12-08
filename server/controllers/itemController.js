@@ -357,12 +357,15 @@ exports.deleteItem = async (req, res) => {
         message: "Not allowed to delete: you are not the owner of this item",
       });
     }
-    if (item.status === "sold" && req.user.role !== "admin") {
-      return res.status(400).json({
-        success: false,
-        message: "Sold items can't be deleted",
-      });
-    }
+    if ((item.status === "sold" || item.status === "reserved") && req.user.role !== "admin") {
+  return res.status(400).json({
+    success: false,
+    message:
+      item.status === "sold"
+        ? "Sold items can't be deleted"
+        : "This item is reserved for a buyer and can't be deleted until the sale is cancelled or completed",
+  });
+}
 
     await Cart.updateMany({}, { $pull: { items: item._id } });
     await PurchaseRequest.deleteMany({ item: item._id });

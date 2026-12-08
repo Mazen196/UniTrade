@@ -746,3 +746,34 @@ a { color: var(--accent-dark); text-decoration: none; }
 .trusted-badge-icon {
   font-size: 11px;
 }
+
+.review-form-inline {
+  margin-top: 14px;
+  padding: 14px;
+  background: var(--cream);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.review-form-label {
+  margin: 0;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.review-form-textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 8px;
+  font-size: 14px;
+  font-family: inherit;
+  resize: vertical;
+}
+
+.review-form-textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
