@@ -186,7 +186,14 @@ export default function ItemDetails() {
           <Link to={`/users/${sellerId}`} className="seller-card seller-card-link">
             <div className="seller-avatar">{sellerName[0]?.toUpperCase()}</div>
             <div>
-              <strong>{sellerName}</strong>
+              <strong>
+                {sellerName}
+                {item.sellerIsTrusted && (
+                  <span className="trusted-badge" title="Trusted seller: 3+ sales and a 4.5+ average rating">
+                    <span className="trusted-badge-icon" aria-hidden="true">✓</span> Trusted Seller
+                  </span>
+                )}
+              </strong>
               <p>{item.seller?.faculty || "University student"}</p>
               <StarRating rating={item.averageRating || 0} count={item.reviewsCount || 0} size="small" />
               <span style={{ display: "inline-block", marginTop: 6, fontSize: 13, fontWeight: 600 }}>

@@ -66,7 +66,14 @@ export default function SellerProfile() {
           {profile.avatar ? <img src={resolveImageUrl(profile.avatar)} alt={profile.name} /> : initials}
         </div>
         <div className="seller-header-info">
-          <h1>{profile.name}</h1>
+          <h1>
+            {profile.name}
+            {profile.isTrustedSeller && (
+              <span className="trusted-badge" title="Trusted seller: 3+ sales and a 4.5+ average rating">
+                <span className="trusted-badge-icon" aria-hidden="true">✓</span> Trusted Seller
+              </span>
+            )}
+          </h1>
           <p className="seller-meta">
             {profile.faculty || "University student"} · Member since {formatDate(profile.createdAt)}
           </p>
