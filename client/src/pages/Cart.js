@@ -1,19 +1,29 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext";
+import { api } from "../utils/api";
 import { resolveImageUrl, PLACEHOLDER, imgFallback } from "../utils/image";
 
 export default function Cart() {
   const { cartItems, total, count, loading, error, removeFromCart, clearCart, refreshCart } = useCart();
+  const navigate = useNavigate();
+
   const [busyId, setBusyId] = useState(null);
   const [clearing, setClearing] = useState(false);
   const [actionError, setActionError] = useState("");
+
+  // حالة زرار "Request to buy" لكل عنصر على حدة
+  const [requestingId, setRequestingId] = useState(null);
+  const [requestedIds, setRequestedIds] = useState(new Set());
+  const [requestErrors, setRequestErrors] = useState({});
 
   // Always show a fresh cart when the page opens (no manual refresh needed)
   useEffect(() => {
     refreshCart();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const goToItem = (id) => navigate(`/items/${id}`);
 
   const handleRemove = async (id) => {
     setActionError("");
@@ -29,6 +39,20 @@ export default function Cart() {
     const res = await clearCart();
     if (!res?.ok && res?.error) setActionError(res.error);
     setClearing(false);
+  };
+
+  // POST /api/requests (نفس الـ endpoint اللي بتستخدمه ItemDetails.js)
+  const handleRequest = async (item) => {
+    setRequestErrors((prev) => ({ ...prev, [item.id]: "" }));
+    setRequestingId(item.id);
+    try {
+      await api("/requests", { method: "POST", body: { itemId: item.id, message: "" } });
+      setRequestedIds((prev) => new Set(prev).add(item.id));
+    } catch (err) {
+      setRequestErrors((prev) => ({ ...prev, [item.id]: err.message || "Could not send request" }));
+    } finally {
+      setRequestingId(null);
+    }
   };
 
   if (loading) {
@@ -103,64 +127,114 @@ export default function Cart() {
       >
         {/* قائمة العناصر */}
         <div style={{ display: "flex", flexDirection: "column", gap: "14px", gridColumn: "span 2" }}>
-          {cartItems.map((item) => (
-            <div
-              key={item.id}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "16px",
-                padding: "14px",
-                borderRadius: "10px",
-                border: "1px solid #e2e8f0",
-                background: "#fff",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
-                <img
-                  src={resolveImageUrl(item.image) || PLACEHOLDER}
-                  onError={imgFallback}
-                  alt={item.title}
-                  style={{
-                    width: "76px",
-                    height: "76px",
-                    objectFit: "cover",
-                    borderRadius: "8px",
-                    background: "#f1f5f9",
-                  }}
-                />
-                <div>
-                  <h3 style={{ margin: "0 0 6px", fontSize: "1.05rem" }}>{item.title}</h3>
-                  <p style={{ margin: 0, color: "#0f172a", fontWeight: 600 }}>
-                    {item.price.toFixed(2)} EGP
-                    {item.quantity > 1 && (
-                      <span style={{ color: "#64748b", fontWeight: 400, marginLeft: "8px" }}>
-                        × {item.quantity}
-                      </span>
-                    )}
-                  </p>
-                </div>
-              </div>
+          {cartItems.map((item) => {
+            const isSold = Boolean(item.raw?.status) && item.raw.status !== "available";
+            const isRequesting = requestingId === item.id;
+            const isRequested = requestedIds.has(item.id);
+            const requestError = requestErrors[item.id];
 
-              <button
-                type="button"
-                disabled={busyId === item.id}
-                onClick={() => handleRemove(item.id)}
+            return (
+              <div
+                key={item.id}
+                role="link"
+                tabIndex={0}
+                onClick={() => goToItem(item.id)}
+                onKeyDown={(e) => e.key === "Enter" && goToItem(item.id)}
                 style={{
-                  background: "#fee2e2",
-                  color: "#b91c1c",
-                  border: "none",
-                  borderRadius: "8px",
-                  padding: "8px 14px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "16px",
+                  padding: "14px",
+                  borderRadius: "10px",
+                  border: "1px solid #e2e8f0",
+                  background: "#fff",
                   cursor: "pointer",
-                  fontWeight: 600,
                 }}
               >
-                {busyId === item.id ? "Removing..." : "Remove"}
-              </button>
-            </div>
-          ))}
+                <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
+                  <img
+                    src={resolveImageUrl(item.image) || PLACEHOLDER}
+                    onError={imgFallback}
+                    alt={item.title}
+                    style={{
+                      width: "76px",
+                      height: "76px",
+                      objectFit: "cover",
+                      borderRadius: "8px",
+                      background: "#f1f5f9",
+                    }}
+                  />
+                  <div>
+                    <h3 style={{ margin: "0 0 6px", fontSize: "1.05rem" }}>{item.title}</h3>
+                    <p style={{ margin: 0, color: "#0f172a", fontWeight: 600 }}>
+                      {item.price.toFixed(2)} EGP
+                      {item.quantity > 1 && (
+                        <span style={{ color: "#64748b", fontWeight: 400, marginLeft: "8px" }}>
+                          × {item.quantity}
+                        </span>
+                      )}
+                    </p>
+                    {isSold && (
+                      <p style={{ margin: "4px 0 0", color: "#b91c1c", fontSize: "0.8rem", fontWeight: 600 }}>
+                        No longer available
+                      </p>
+                    )}
+                    {requestError && (
+                      <p style={{ margin: "4px 0 0", color: "#b91c1c", fontSize: "0.8rem" }}>
+                        {requestError}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", flexDirection: "column", gap: "8px", alignItems: "stretch" }}>
+                  <button
+                    type="button"
+                    disabled={isSold || isRequesting || isRequested}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleRequest(item);
+                    }}
+                    style={{
+                      background: isRequested ? "#dcfce7" : "#f97316",
+                      color: isRequested ? "#166534" : "#fff",
+                      border: "none",
+                      borderRadius: "8px",
+                      padding: "8px 14px",
+                      cursor: isSold || isRequesting || isRequested ? "default" : "pointer",
+                      fontWeight: 600,
+                      opacity: isSold ? 0.6 : 1,
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {isRequesting ? "Sending..." : isRequested ? "Requested ✓" : "Request to buy"}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={busyId === item.id}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleRemove(item.id);
+                    }}
+                    style={{
+                      background: "#fee2e2",
+                      color: "#b91c1c",
+                      border: "none",
+                      borderRadius: "8px",
+                      padding: "8px 14px",
+                      cursor: "pointer",
+                      fontWeight: 600,
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {busyId === item.id ? "Removing..." : "Remove"}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
 
         {/* كارت الملخص */}
