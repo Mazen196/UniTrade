@@ -31,6 +31,7 @@ export default function ItemDetails() {
   const [showRequest, setShowRequest] = useState(false);
   const [requestMessage, setRequestMessage] = useState("");
   const [requesting, setRequesting] = useState(false);
+  const [reporting, setReporting] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -73,6 +74,22 @@ export default function ItemDetails() {
   const canDelete = isOwner || isAdmin;
   const sellerName = item.seller?.name || "Student seller";
   const isSold = item.status === "sold" || item.status === "SOLD";
+
+  async function handleReport() {
+    if (!user) return navigate("/login");
+    const reason = window.prompt("Why are you reporting this item?");
+    if (!reason || reason.trim().length < 3) return;
+    try {
+      setReporting(true);
+      setMessage("");
+      await api("/reports", { method: "POST", body: { itemId: id, reason: reason.trim() } });
+      setMessage("Report sent to the admin. Thank you.");
+    } catch (err) {
+      setMessage(err.message || "Could not send the report");
+    } finally {
+      setReporting(false);
+    }
+  }
 
   async function handleAddToCart() {
     if (!user) return navigate("/login");
@@ -201,6 +218,11 @@ export default function ItemDetails() {
                 <button className="btn btn-outline" onClick={handleAddToCart} disabled={adding}>
                   {adding ? "Adding..." : "Add to Cart"}
                 </button>
+                {!isOwner && (
+                  <button className="btn btn-outline" onClick={handleReport} disabled={reporting}>
+                    {reporting ? "Sending..." : "Report"}
+                  </button>
+                )}
               </div>
 
               {showRequest && (

@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { useTheme } from "../context/ThemeContext";
 import { resolveImageUrl } from "../utils/image";
+import { api } from "../utils/api";
 
 const SEARCH_CATEGORIES = ["Books", "Electronics", "Furniture", "Clothing", "Stationery", "Other"];
 
@@ -17,6 +18,26 @@ export default function Navbar() {
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [cartPulse, setCartPulse] = useState(false);
   const previousCount = useRef(count);
+  const [pendingReports, setPendingReports] = useState(0);
+  const isAdmin = Boolean(user && user.role === "admin");
+
+  useEffect(() => {
+    if (!isAdmin) {
+      setPendingReports(0);
+      return;
+    }
+    let active = true;
+    api("/admin/reports?status=pending")
+      .then((data) => {
+        if (!active) return;
+        const list = Array.isArray(data.reports) ? data.reports : [];
+        setPendingReports(typeof data.count === "number" ? data.count : list.length);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isAdmin]);
   const searchWrapRef = useRef(null);
 
   useEffect(() => {
@@ -115,9 +136,17 @@ export default function Navbar() {
         <NavLink to="/items" onClick={() => setMenuOpen(false)}>Browse</NavLink>
         {user ? (
           <>
-            <NavLink to="/my-items" onClick={() => setMenuOpen(false)}>My Items</NavLink>
-            <NavLink to="/requests" onClick={() => setMenuOpen(false)}>Requests</NavLink>
-            <NavLink to="/cart" className="cart-link" onClick={() => setMenuOpen(false)}>Cart <span className={`cart-badge ${cartPulse ? "cart-badge-pulse" : ""}`}>{count}</span></NavLink>
+            {isAdmin ? (
+              <NavLink to="/admin" className="cart-link" onClick={() => setMenuOpen(false)}>
+                Notifications <span className="cart-badge">{pendingReports}</span>
+              </NavLink>
+            ) : (
+              <>
+                <NavLink to="/my-items" onClick={() => setMenuOpen(false)}>My Items</NavLink>
+                <NavLink to="/requests" onClick={() => setMenuOpen(false)}>Requests</NavLink>
+                <NavLink to="/cart" className="cart-link" onClick={() => setMenuOpen(false)}>Cart <span className={`cart-badge ${cartPulse ? "cart-badge-pulse" : ""}`}>{count}</span></NavLink>
+              </>
+            )}
             {themeButton}
             <Link to="/profile" className="nav-avatar" title="My profile" onClick={() => setMenuOpen(false)}>
               {user.avatar ? <img src={resolveImageUrl(user.avatar)} alt={user.name || "Profile"} /> : initials}
