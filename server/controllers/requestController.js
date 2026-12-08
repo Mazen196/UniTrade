@@ -5,6 +5,9 @@ const Review = require("../models/Review");
 const Cart = require("../models/Cart");
 
 // "reviewed" tells the buyer's screen whether to show the "Leave a review" button
+// seller.phone is included ONLY once the request is accepted: that's the contact
+// handoff moment (see Register's note on phone + WhatsApp), so nobody can see a
+// seller's number just by sending a request.
 const publicRequest = (r, reviewedIds = new Set()) => ({
   id: r._id,
   status: r.status,
@@ -15,7 +18,13 @@ const publicRequest = (r, reviewedIds = new Set()) => ({
     ? { id: r.item._id, title: r.item.title, price: r.item.price, imageUrl: r.item.imageUrl, status: r.item.status }
     : null,
   buyer: r.buyer ? { id: r.buyer._id, name: r.buyer.name } : null,
-  seller: r.seller ? { id: r.seller._id, name: r.seller.name } : null,
+  seller: r.seller
+    ? {
+        id: r.seller._id,
+        name: r.seller.name,
+        phone: r.status === "accepted" ? r.seller.phone : undefined,
+      }
+    : null,
   reviewed: r.item ? reviewedIds.has(r.item._id.toString()) : false,
 });
 
@@ -23,7 +32,7 @@ const withDetails = (query) =>
   query
     .populate("item", "title price imageUrl status")
     .populate("buyer", "name")
-    .populate("seller", "name");
+    .populate("seller", "name phone");
 
 async function reviewedSet(requests) {
   const ids = requests.filter((r) => r.item).map((r) => r.item._id);
@@ -69,7 +78,7 @@ exports.createRequest = async (req, res) => {
     await request.populate([
       { path: "item", select: "title price imageUrl status" },
       { path: "buyer", select: "name" },
-      { path: "seller", select: "name" },
+      { path: "seller", select: "name phone" },
     ]);
 
     res.status(201).json({ request: publicRequest(request) });
@@ -99,6 +108,62 @@ exports.getReceivedRequests = async (req, res) => {
     const requests = await withDetails(PurchaseRequest.find(filter).sort({ createdAt: -1 }));
     const reviewedIds = await reviewedSet(requests);
     res.json({ count: requests.length, requests: requests.map((r) => publicRequest(r, reviewedIds)) });
+  } catch (err) {
+    res.status(500).json({ message: "Server error", detail: err.message });
+  }
+};
+
+// GET /api/requests/item/:itemId   (protected) - my own pending request for one item.
+// Used by ItemDetails so the "Request to buy" button still reads "Cancel request"
+// after a page refresh, instead of relying on local component state.
+exports.getMyRequestForItem = async (req, res) => {
+  try {
+    const { itemId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(itemId)) return res.status(400).json({ message: "Invalid item id" });
+
+    const request = await PurchaseRequest.findOne({
+      item: itemId,
+      buyer: req.user._id,
+      status: "pending",
+    });
+
+    res.json({
+      request: request
+        ? { id: request._id, offerPrice: request.offerPrice, message: request.message, status: request.status }
+        : null,
+    });
+  } catch (err) {
+    res.status(500).json({ message: "Server error", detail: err.message });
+  }
+};
+
+// GET /api/requests/mine?itemIds=id1,id2,id3   (protected) - my own PENDING request, if any,
+// for each of the given items, as a map keyed by item id. One call instead of one per item —
+// used by the Cart page, which can have several items at once (ItemDetails uses the
+// single-item /requests/item/:itemId route above since it only ever needs one).
+const MAX_ITEM_IDS = 200;
+exports.getMyRequestsForItems = async (req, res) => {
+  try {
+    const raw = String(req.query.itemIds || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const itemIds = raw.filter((v) => mongoose.Types.ObjectId.isValid(v)).slice(0, MAX_ITEM_IDS);
+
+    if (itemIds.length === 0) return res.json({ requests: {} });
+
+    const requests = await PurchaseRequest.find({
+      item: { $in: itemIds },
+      buyer: req.user._id,
+      status: "pending",
+    });
+
+    const requestsByItem = {};
+    requests.forEach((r) => {
+      requestsByItem[r.item.toString()] = { id: r._id, offerPrice: r.offerPrice, message: r.message };
+    });
+
+    res.json({ requests: requestsByItem });
   } catch (err) {
     res.status(500).json({ message: "Server error", detail: err.message });
   }
@@ -144,10 +209,32 @@ exports.answerRequest = async (req, res) => {
     await request.populate([
       { path: "item", select: "title price imageUrl status" },
       { path: "buyer", select: "name" },
-      { path: "seller", select: "name" },
+      { path: "seller", select: "name phone" },
     ]);
 
     res.json({ request: publicRequest(request) });
+  } catch (err) {
+    res.status(500).json({ message: "Server error", detail: err.message });
+  }
+};
+
+// DELETE /api/requests/:id   (protected, buyer only) - cancel a request before the seller answers it
+exports.cancelRequest = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) return res.status(404).json({ message: "Request not found" });
+
+    const request = await PurchaseRequest.findById(id);
+    if (!request) return res.status(404).json({ message: "Request not found" });
+    if (request.buyer.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: "Only the buyer can cancel this request" });
+    }
+    if (request.status !== "pending") {
+      return res.status(400).json({ message: "Only a pending request can be cancelled" });
+    }
+
+    await request.deleteOne();
+    res.json({ message: "Request cancelled" });
   } catch (err) {
     res.status(500).json({ message: "Server error", detail: err.message });
   }
