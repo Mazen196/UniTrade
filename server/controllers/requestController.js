@@ -9,6 +9,7 @@ const publicRequest = (r, reviewedIds = new Set()) => ({
   id: r._id,
   status: r.status,
   message: r.message,
+  offerPrice: r.offerPrice,
   createdAt: r.createdAt,
   item: r.item
     ? { id: r.item._id, title: r.item.title, price: r.item.price, imageUrl: r.item.imageUrl, status: r.item.status }
@@ -31,14 +32,22 @@ async function reviewedSet(requests) {
   return new Set(reviews.map((rv) => rv.item.toString()));
 }
 
-// POST /api/requests   (protected)   body: { itemId, message }
+// Same rule as validatePrice on the frontend (0 or more, numeric).
+const offerPriceOk = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0;
+};
+
+// POST /api/requests   (protected)   body: { itemId, message, offerPrice }
 exports.createRequest = async (req, res) => {
   try {
     const { itemId } = req.body;
     const message = (req.body.message || "").trim();
+    const offerPrice = Number(req.body.offerPrice);
 
     if (!mongoose.Types.ObjectId.isValid(itemId)) return res.status(400).json({ message: "Invalid item id" });
     if (message.length > 300) return res.status(400).json({ message: "Message must be 300 characters or fewer" });
+    if (!offerPriceOk(offerPrice)) return res.status(400).json({ message: "Enter a valid offer price (0 or more)" });
 
     const item = await Item.findById(itemId);
     if (!item) return res.status(404).json({ message: "Item not found" });
@@ -54,6 +63,7 @@ exports.createRequest = async (req, res) => {
       item: itemId,
       buyer: req.user._id,
       seller: item.seller,
+      offerPrice,
       message,
     });
     await request.populate([
@@ -80,11 +90,15 @@ exports.getSentRequests = async (req, res) => {
 };
 
 // GET /api/requests/received   (protected) - requests sent to me as a seller
+// Optional ?status=pending|accepted|rejected to filter (used by the Navbar badge)
 exports.getReceivedRequests = async (req, res) => {
   try {
-    const requests = await withDetails(PurchaseRequest.find({ seller: req.user._id }).sort({ createdAt: -1 }));
+    const filter = { seller: req.user._id };
+    if (req.query.status) filter.status = req.query.status;
+
+    const requests = await withDetails(PurchaseRequest.find(filter).sort({ createdAt: -1 }));
     const reviewedIds = await reviewedSet(requests);
-    res.json({ requests: requests.map((r) => publicRequest(r, reviewedIds)) });
+    res.json({ count: requests.length, requests: requests.map((r) => publicRequest(r, reviewedIds)) });
   } catch (err) {
     res.status(500).json({ message: "Server error", detail: err.message });
   }
