@@ -305,3 +305,47 @@ exports.cancelRequest = async (req, res) => {
     res.status(500).json({ message: "Server error", detail: err.message });
   }
 };
+// DELETE /api/requests/:id   (protected, buyer only, only while pending)
+exports.cancelRequest = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) return res.status(404).json({ message: "Request not found" });
+
+    const request = await PurchaseRequest.findById(id);
+    if (!request) return res.status(404).json({ message: "Request not found" });
+
+    if (request.buyer.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: "Only the buyer can cancel this request" });
+    }
+    if (request.status !== "pending") {
+      return res.status(400).json({ message: "Only pending requests can be cancelled" });
+    }
+
+    await request.deleteOne();
+    res.json({ message: "Request cancelled" });
+  } catch (err) {
+    res.status(500).json({ message: "Server error", detail: err.message });
+  }
+};
+// DELETE /api/requests/:id   (protected, buyer only, only while pending)
+exports.cancelRequest = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) return res.status(404).json({ message: "Request not found" });
+
+    const request = await PurchaseRequest.findById(id);
+    if (!request) return res.status(404).json({ message: "Request not found" });
+
+    if (request.buyer.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: "Only the buyer can cancel this request" });
+    }
+    if (request.status !== "pending") {
+      return res.status(400).json({ message: "Only pending requests can be cancelled" });
+    }
+
+    await request.deleteOne();
+    res.json({ message: "Request cancelled" });
+  } catch (err) {
+    res.status(500).json({ message: "Server error", detail: err.message });
+  }
+};

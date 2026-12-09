@@ -18,8 +18,8 @@ const publicUser = (u) => ({
 
 const emailOk = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v || "");
 const passwordOk = (v) => typeof v === "string" && v.length >= 6 && /[A-Za-z]/.test(v) && /\d/.test(v);
-// Accepts an optional "+" then 10-13 digits (covers local "01012345678" and international "+201012345678" formats)
-const phoneOk = (v) => typeof v === "string" && /^\+?\d{10,13}$/.test(v.trim());
+// Exactly 11 digits (Egyptian mobile format, e.g. 01012345678)
+const phoneOk = (v) => typeof v === "string" && /^\d{11}$/.test(v.trim());
 
 // POST /api/auth/register
 exports.register = async (req, res) => {
@@ -29,7 +29,7 @@ exports.register = async (req, res) => {
     if (!emailOk(email)) return res.status(400).json({ message: "Enter a valid email address" });
     // Phone is required at signup: it's how a buyer reaches the seller on WhatsApp
     // once a purchase request is accepted (see requestController.publicRequest).
-    if (!phoneOk(phone)) return res.status(400).json({ message: "Enter a valid phone number (10-13 digits)" });
+    if (!phoneOk(phone)) return res.status(400).json({ message: "Phone number must be exactly 11 digits" });
     if (!passwordOk(password)) return res.status(400).json({ message: "Password must be 6+ characters with letters and numbers" });
 
     const exists = await User.findOne({ email: email.toLowerCase() });
@@ -68,11 +68,11 @@ exports.updateMe = async (req, res) => {
   try {
     const { name, phone, faculty, bio, avatar } = req.body;
     if (name !== undefined && name.trim().length < 3) return res.status(400).json({ message: "Name must be at least 3 characters" });
-    if (phone && !phoneOk(phone)) return res.status(400).json({ message: "Enter a valid phone number" });
+    if (phone && !phoneOk(phone)) return res.status(400).json({ message: "Phone number must be exactly 11 digits" });
 
     const changes = {};
     if (name !== undefined) changes.name = name;
-    if (phone !== undefined) changes.phone = phone;
+    if (phone !== undefined) changes.phone = typeof phone === "string" ? phone.trim() : "";
     if (faculty !== undefined) changes.faculty = faculty;
     if (bio !== undefined) changes.bio = bio;
     if (avatar !== undefined) changes.avatar = avatar;

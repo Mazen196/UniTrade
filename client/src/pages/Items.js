@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import ItemCard from "../components/ItemCard";
-import SkeletonGrid from "../components/SkeletonCard";
 import { api } from "../utils/api";
 
 const demoItems = [
@@ -37,12 +36,19 @@ export default function Items() {
   const [error, setError] = useState("");
   const [totalPages, setTotalPages] = useState(1);
 
+  const q = searchParams.get("q") || "";
   const category = searchParams.get("category") || "";
   const condition = searchParams.get("condition") || "";
   const minPrice = searchParams.get("minPrice") || "";
   const maxPrice = searchParams.get("maxPrice") || "";
   const sort = searchParams.get("sort") || "newest";
   const page = Number(searchParams.get("page") || 1);
+
+  // the text box keeps its own value while typing; it is applied when you press Search
+  const [searchText, setSearchText] = useState(q);
+  useEffect(() => {
+    setSearchText(q);
+  }, [q]);
 
   function updateFilter(key, value) {
     const next = new URLSearchParams(searchParams);
@@ -54,6 +60,16 @@ export default function Items() {
     setSearchParams(next);
   }
 
+  function handleSearchSubmit(e) {
+    e.preventDefault();
+    updateFilter("q", searchText.trim());
+  }
+
+  function clearAll() {
+    setSearchText("");
+    setSearchParams(new URLSearchParams());
+  }
+
   useEffect(() => {
     let active = true;
 
@@ -63,6 +79,7 @@ export default function Items() {
 
       const query = new URLSearchParams();
 
+      if (q) query.set("search", q);
       if (category) query.set("category", category);
       if (condition) query.set("condition", condition);
       if (minPrice) query.set("minPrice", minPrice);
@@ -97,16 +114,29 @@ export default function Items() {
     return () => {
       active = false;
     };
-  }, [category, condition, minPrice, maxPrice, sort, page]);
+  }, [q, category, condition, minPrice, maxPrice, sort, page]);
+
+  const hasFilters = q || category || condition || minPrice || maxPrice;
 
   return (
     <main className="container page-section">
       <div className="page-heading">
-        <h1>Browse Items</h1>
-        <p>Find what you need from other students.</p>
+        <h1>{q ? `Results for "${q}"` : "Browse Items"}</h1>
+        <p>{q ? "Use the filters to narrow down your search." : "Find what you need from other students."}</p>
       </div>
 
       <section className="items-filters">
+        <form className="filter-search" onSubmit={handleSearchSubmit}>
+          <input
+            type="search"
+            placeholder="Search items..."
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            aria-label="Search items"
+          />
+          <button type="submit" className="btn btn-primary btn-sm">Search</button>
+        </form>
+
         <select value={category} onChange={(e) => updateFilter("category", e.target.value)}>
           <option value="">All Categories</option>
           <option value="Books">Books</option>
@@ -146,9 +176,15 @@ export default function Items() {
           <option value="price_asc">Price: Low to High</option>
           <option value="price_desc">Price: High to Low</option>
         </select>
+
+        {hasFilters && (
+          <button type="button" className="btn btn-outline btn-sm" onClick={clearAll}>
+            Clear all
+          </button>
+        )}
       </section>
 
-      {loading && <SkeletonGrid count={8} />}
+      {loading && <p className="state-message">Loading items...</p>}
 
       {!loading && error && (
         <div className="state-error">

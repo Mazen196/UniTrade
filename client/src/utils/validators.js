@@ -27,7 +27,7 @@ export const validateConfirm = (password, confirm) => {
 
 export const validatePhone = (v) => {
   if (!v) return ""; // optional
-  if (!/^\+?\d{10,13}$/.test(v)) return "Enter a valid phone number (10-13 digits)";
+  if (!/^\d{11}$/.test(v)) return "Phone number must be exactly 11 digits";
   return "";
 };
 export const validateTitle = (v) => {

@@ -1,330 +1,207 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../utils/api";
-import ReviewForm from "../components/ReviewForm";
-
-function normalizeRequest(req) {
-  const itemObj = typeof req.item === "object" && req.item !== null ? req.item : null;
-  const buyerObj = typeof req.buyer === "object" && req.buyer !== null ? req.buyer : null;
-  const sellerObj = typeof req.seller === "object" && req.seller !== null ? req.seller : null;
-
-  return {
-    id: String(req._id || req.id || `req-${Math.random().toString(36).slice(2, 8)}`),
-    itemId: String(req.itemId || itemObj?._id || itemObj?.id || req.item || ""),
-    itemTitle: req.itemTitle || itemObj?.title || itemObj?.name || "Item",
-    itemPrice: Number(req.itemPrice ?? itemObj?.price ?? 0) || 0,
-    // "available" | "reserved" | "sold" (see requestController.answerRequest / completeRequest)
-    itemStatus: String(req.itemStatus || itemObj?.status || "available"),
-    offerPrice: Number(req.offerPrice ?? 0) || 0,
-    sellerId: String(req.sellerId || sellerObj?._id || sellerObj?.id || req.seller || ""),
-    sellerName: req.sellerName || sellerObj?.name || "Seller",
-    // Only ever populated by the backend once the request is accepted (see
-    // requestController.publicRequest) — used for the WhatsApp handoff below.
-    sellerPhone: req.sellerPhone || sellerObj?.phone || "",
-    buyerId: String(req.buyerId || buyerObj?._id || buyerObj?.id || req.buyer || ""),
-    buyerName: req.buyerName || buyerObj?.name || buyerObj?.email || "Buyer",
-    message: req.message || "",
-    status: String(req.status || "pending").toLowerCase(),
-    // True once the buyer already left a review for this purchase (see
-    // requestController.publicRequest / reviewedSet) — hides the review form.
-    reviewed: Boolean(req.reviewed),
-    createdAt: req.createdAt || "",
-  };
-}
-
-// Normalizes a stored phone ("01012345678" local or "+201012345678" international)
-// into the digits-only format wa.me expects, assuming Egyptian numbers (country code 20).
-function toWhatsAppDigits(phone) {
-  const trimmed = (phone || "").trim();
-  if (!trimmed) return "";
-  if (trimmed.startsWith("+")) return trimmed.slice(1).replace(/\D/g, "");
-  const digits = trimmed.replace(/\D/g, "");
-  return digits.startsWith("0") ? `20${digits.slice(1)}` : digits;
-}
-
-function buildWhatsAppLink(reqItem) {
-  const digits = toWhatsAppDigits(reqItem.sellerPhone);
-  if (!digits) return "";
-  const text = encodeURIComponent(
-    `Hi ${reqItem.sellerName}, I'm messaging about "${reqItem.itemTitle}" on UniTrade — my request was accepted.`
-  );
-  return `https://wa.me/${digits}?text=${text}`;
-}
+import StarRating from "../components/StarRating";
+import { itemImage, imgFallback } from "../utils/image";
 
 export default function Requests() {
-  const [activeTab, setActiveTab] = useState("received");
-  const [sentRequests, setSentRequests] = useState([]);
-  const [receivedRequests, setReceivedRequests] = useState([]);
+  const [tab, setTab] = useState("received");
+  const [sent, setSent] = useState([]);
+  const [received, setReceived] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [feedback, setFeedback] = useState("");
+  const [error, setError] = useState("");
   const [busyId, setBusyId] = useState(null);
 
-  useEffect(() => {
-    let active = true;
+  const [reviewFor, setReviewFor] = useState(null);
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState("");
+  const [reviewError, setReviewError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-    async function fetchRequests() {
-      setLoading(true);
-      setFeedback("");
-      try {
-        const [sentData, receivedData] = await Promise.all([
-          api("/requests/sent"),
-          api("/requests/received"),
-        ]);
-        if (!active) return;
-        setSentRequests((sentData.requests || []).map(normalizeRequest));
-        setReceivedRequests((receivedData.requests || []).map(normalizeRequest));
-      } catch (err) {
-        if (!active) return;
-        setFeedback(err.message || "Could not load your requests");
-      } finally {
-        if (active) setLoading(false);
-      }
+  const load = useCallback(async () => {
+    try {
+      setError("");
+      const [s, r] = await Promise.all([api("/requests/sent"), api("/requests/received")]);
+      setSent(s.requests || []);
+      setReceived(r.requests || []);
+    } catch (err) {
+      setError(err.message || "Could not load requests");
+    } finally {
+      setLoading(false);
     }
-
-    fetchRequests();
-    return () => {
-      active = false;
-    };
   }, []);
 
-  // decision: "accepted" | "rejected". Also used to CANCEL an already-accepted
-  // request (status "accepted" -> "rejected") as long as the item is still just
-  // "reserved" — the backend only allows that while Done hasn't been pressed yet.
-  async function handleDecision(reqItem, decision) {
-    setBusyId(reqItem.id);
-    setFeedback("");
+  useEffect(() => {
+    load();
+  }, [load]);
 
+  async function answer(request, status) {
+    setBusyId(request.id);
+    setError("");
     try {
-      const data = await api(`/requests/${reqItem.id}`, { method: "PUT", body: { status: decision } });
-      const updated = data.request ? normalizeRequest(data.request) : null;
-
-      setReceivedRequests((prev) =>
-        prev.map((r) => {
-          if (r.id === reqItem.id) return updated || { ...r, status: decision };
-          // Accepting one request auto-rejects every other pending request on the same
-          // item (the backend already does this; we mirror it here so the list matches
-          // without a full refetch).
-          if (decision === "accepted" && r.itemId && r.itemId === reqItem.itemId && r.status === "pending") {
-            return { ...r, status: "rejected" };
-          }
-          return r;
-        })
-      );
-
-      setFeedback(
-        decision === "accepted"
-          ? `Accepted request for "${reqItem.itemTitle}". Item is reserved — hit Done once the handoff is done.`
-          : `Cancelled the request for "${reqItem.itemTitle}".`
-      );
+      await api(`/requests/${request.id}`, { method: "PUT", body: { status } });
+      await load();
     } catch (err) {
-      setFeedback(err.message || "Could not update the request");
+      setError(err.message || "Could not update the request");
     } finally {
       setBusyId(null);
     }
   }
 
-  // The "Done" button: finalizes an accepted sale (item "reserved" -> "sold"),
-  // which is what unlocks the review form on the buyer's "Sent" tab.
-  async function handleComplete(reqItem) {
-    setBusyId(reqItem.id);
-    setFeedback("");
-
+  async function cancelRequest(request) {
+    if (!window.confirm("Cancel this request?")) return;
+    setBusyId(request.id);
+    setError("");
     try {
-      const data = await api(`/requests/${reqItem.id}/complete`, { method: "PUT" });
-      const updated = data.request ? normalizeRequest(data.request) : null;
-
-      setReceivedRequests((prev) =>
-        prev.map((r) => (r.id === reqItem.id ? updated || { ...r, itemStatus: "sold" } : r))
-      );
-
-      setFeedback(`Marked "${reqItem.itemTitle}" as done. The buyer can now leave a review.`);
+      await api(`/requests/${request.id}`, { method: "DELETE" });
+      await load();
     } catch (err) {
-      setFeedback(err.message || "Could not mark this request as done");
+      setError(err.message || "Could not cancel the request");
     } finally {
       setBusyId(null);
     }
   }
 
-  function handleReviewSubmitted(reqItem) {
-    setSentRequests((prev) =>
-      prev.map((r) => (r.id === reqItem.id ? { ...r, reviewed: true } : r))
-    );
-    setFeedback(`Thanks! Your review for "${reqItem.itemTitle}" was submitted.`);
+  function openReview(request) {
+    setReviewFor(request);
+    setRating(5);
+    setComment("");
+    setReviewError("");
   }
 
-  const displayedList = activeTab === "sent" ? sentRequests : receivedRequests;
+  async function submitReview() {
+    if (!comment.trim()) return setReviewError("Please write a short comment.");
+    try {
+      setSubmitting(true);
+      setReviewError("");
+      await api(`/items/${reviewFor.item.id}/reviews`, {
+        method: "POST",
+        body: { rating, comment: comment.trim() },
+      });
+      setReviewFor(null);
+      await load();
+    } catch (err) {
+      setReviewError(err.message || "Could not submit your review");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (loading) return <div className="page-section"><p className="state-message">Loading requests...</p></div>;
+
+  const list = tab === "received" ? received : sent;
+  const pendingCount = received.filter((r) => r.status === "pending").length;
 
   return (
-    <div className="container">
-      <div className="requests-header">
+    <div className="page-section">
+      <div className="my-header">
         <div>
-          <p className="figma-tag">BUY &amp; SELL ACTIVITY</p>
-          <h1 className="requests-title">Purchase Requests</h1>
+          <h1>Requests</h1>
+          <p className="my-sub">Purchase requests you sent and received.</p>
         </div>
       </div>
 
-      <div className="requests-tabs" role="tablist" aria-label="Requests tabs">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "received"}
-          className={`requests-tab ${activeTab === "received" ? "active" : ""}`}
-          onClick={() => setActiveTab("received")}
-        >
-          Received ({receivedRequests.length})
+      <div className="tabs">
+        <button type="button" className={`tab ${tab === "received" ? "active" : ""}`} onClick={() => setTab("received")}>
+          Received{pendingCount > 0 && <span className="tab-badge">{pendingCount}</span>}
         </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "sent"}
-          className={`requests-tab ${activeTab === "sent" ? "active" : ""}`}
-          onClick={() => setActiveTab("sent")}
-        >
-          Sent ({sentRequests.length})
+        <button type="button" className={`tab ${tab === "sent" ? "active" : ""}`} onClick={() => setTab("sent")}>
+          Sent
         </button>
       </div>
 
-      {feedback && <div className="figma-toast">{feedback}</div>}
+      {error && <div className="alert">{error}</div>}
 
-      {loading ? (
-        <p className="figma-muted">Loading requests...</p>
-      ) : displayedList.length === 0 ? (
-        <div className="request-empty-card">
-          <p className="figma-muted">
-            {activeTab === "received"
-              ? "No received purchase requests yet."
-              : "You haven't sent any purchase requests yet."}
+      {list.length === 0 ? (
+        <div className="empty-box">
+          <h2>No requests yet</h2>
+          <p>
+            {tab === "received"
+              ? "When someone asks to buy your item, it appears here."
+              : "Open an item and press \"Request to buy\"."}
           </p>
-          <Link to="/items" className="btn btn-primary">
-            Browse items
-          </Link>
+          {tab === "sent" && <Link to="/items" className="btn btn-primary">Browse items</Link>}
         </div>
       ) : (
-        <div className="requests-list">
-          {displayedList.map((reqItem) => {
-            const isPending = reqItem.status === "pending";
-            const isAccepted = reqItem.status === "accepted";
-            const isReserved = isAccepted && reqItem.itemStatus !== "sold";
-            const isDone = isAccepted && reqItem.itemStatus === "sold";
-            const statusClass = `req-status req-status-${reqItem.status}`;
-            const whatsAppLink = isReserved ? buildWhatsAppLink(reqItem) : "";
+        <div className="req-list">
+          {list.map((r) => (
+            <div className="req-card" key={r.id}>
+              <Link to={`/items/${r.item?.id}`} className="req-img">
+                <img src={itemImage({ imageUrl: r.item?.imageUrl })} alt="" onError={imgFallback} />
+              </Link>
 
-            return (
-              <div key={reqItem.id} className="request-card">
-                <div className="request-card-top">
-                  <div>
-                    <h3 className="request-item-title">
-                      {reqItem.itemId ? (
-                        <Link to={`/items/${reqItem.itemId}`}>{reqItem.itemTitle}</Link>
-                      ) : (
-                        reqItem.itemTitle
-                      )}
-                    </h3>
-                    <p className="request-meta">
-                      {reqItem.itemPrice > 0 && <>Listed: <strong>{reqItem.itemPrice} EGP</strong> · </>}
-                      Offer: <strong>{reqItem.offerPrice} EGP</strong>
-                      {" · "}
-                      {activeTab === "received" ? (
-                        <>Buyer: <strong>{reqItem.buyerName}</strong></>
-                      ) : (
-                        <>Seller: <strong>{reqItem.sellerName}</strong></>
-                      )}
-                    </p>
-                  </div>
-
-                  <span className={statusClass}>
-                    {isDone ? "DONE" : reqItem.status.toUpperCase()}
-                  </span>
+              <div className="req-body">
+                <div className="req-top">
+                  <Link to={`/items/${r.item?.id}`} className="req-title">{r.item?.title || "Item"}</Link>
+                  <span className={`req-status ${r.status}`}>{r.status}</span>
                 </div>
-
-                <p className="request-msg">
-                  {reqItem.message ? `“${reqItem.message}”` : "No message attached."}
+                <div className="req-price">{r.item?.price} EGP</div>
+                <p className="req-who">
+                  {tab === "received" ? "From " : "To "}
+                  {tab === "received"
+                    ? <Link to={`/users/${r.buyer?.id}`}>{r.buyer?.name}</Link>
+                    : <Link to={`/users/${r.seller?.id}`}>{r.seller?.name}</Link>}
+                  {" · "}
+                  {new Date(r.createdAt).toLocaleDateString("en-GB")}
                 </p>
+                {r.message && <p className="req-message">"{r.message}"</p>}
 
-                {activeTab === "received" && isPending && (
-                  <div className="request-actions">
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      disabled={busyId === reqItem.id}
-                      onClick={() => handleDecision(reqItem, "accepted")}
-                    >
-                      {busyId === reqItem.id ? "Updating..." : "Accept"}
+                <div className="req-actions">
+                  {tab === "received" && r.status === "pending" && (
+                    <>
+                      <button type="button" className="btn btn-primary btn-sm" disabled={busyId === r.id} onClick={() => answer(r, "accepted")}>
+                        Accept
+                      </button>
+                      <button type="button" className="btn btn-danger-soft btn-sm" disabled={busyId === r.id} onClick={() => answer(r, "rejected")}>
+                        Reject
+                      </button>
+                    </>
+                  )}
+                  {tab === "sent" && r.status === "pending" && (
+                    <>
+                      <span className="req-note">Waiting for the seller...</span>
+                      <button type="button" className="btn btn-danger-soft btn-sm" disabled={busyId === r.id} onClick={() => cancelRequest(r)}>
+                        {busyId === r.id ? "Cancelling..." : "Cancel request"}
+                      </button>
+                    </>
+                  )}
+                  {tab === "sent" && r.status === "accepted" && !r.reviewed && (
+                    <button type="button" className="btn btn-primary btn-sm" onClick={() => openReview(r)}>
+                      Leave a review
                     </button>
-                    <button
-                      type="button"
-                      className="btn btn-outline"
-                      disabled={busyId === reqItem.id}
-                      onClick={() => handleDecision(reqItem, "rejected")}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                )}
-
-                {activeTab === "received" && isReserved && (
-                  <div className="request-actions">
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      disabled={busyId === reqItem.id}
-                      onClick={() => handleComplete(reqItem)}
-                    >
-                      {busyId === reqItem.id ? "Updating..." : "Done"}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-outline"
-                      disabled={busyId === reqItem.id}
-                      onClick={() => handleDecision(reqItem, "rejected")}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                )}
-
-                {activeTab === "received" && isDone && (
-                  <p className="figma-muted">Sale completed.</p>
-                )}
-
-                {/* Contact handoff: once the seller accepts, the buyer can reach them
-                    on WhatsApp while the item is still reserved (not yet marked Done).
-                    The number only ever reaches the client at this point
-                    (see requestController.publicRequest on the backend). */}
-                {activeTab === "sent" && isReserved && (
-                  <div className="request-actions">
-                    {whatsAppLink ? (
-                      <a
-                        href={whatsAppLink}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="btn btn-primary"
-                      >
-                        Message {reqItem.sellerName} on WhatsApp
-                      </a>
-                    ) : (
-                      <p className="figma-muted">
-                        Accepted — but {reqItem.sellerName} has no phone number on file yet.
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {/* Once the seller hits Done, the item is "sold" and the buyer can rate
-                    the purchase (see reviewController.createItemReview). */}
-                {activeTab === "sent" && isDone && !reqItem.reviewed && (
-                  <ReviewForm
-                    itemId={reqItem.itemId}
-                    onSubmitted={() => handleReviewSubmitted(reqItem)}
-                  />
-                )}
-
-                {activeTab === "sent" && isDone && reqItem.reviewed && (
-                  <p className="figma-muted">You reviewed this purchase. Thank you!</p>
-                )}
+                  )}
+                  {tab === "sent" && r.status === "accepted" && r.reviewed && <span className="req-note">Reviewed ✓</span>}
+                </div>
               </div>
-            );
-          })}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {reviewFor && (
+        <div className="modal-backdrop">
+          <div className="modal-box">
+            <h2>Review {reviewFor.seller?.name}</h2>
+            <p>You bought <strong>{reviewFor.item?.title}</strong>. How was the deal?</p>
+            <StarRating rating={rating} onChange={setRating} />
+            <textarea
+              className="plain-textarea"
+              rows="4"
+              maxLength={500}
+              placeholder="Write a short comment..."
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+            />
+            {reviewError && <p className="error-text">{reviewError}</p>}
+            <div className="modal-actions">
+              <button type="button" className="btn btn-outline" disabled={submitting} onClick={() => setReviewFor(null)}>
+                Cancel
+              </button>
+              <button type="button" className="btn btn-primary" disabled={submitting} onClick={submitReview}>
+                {submitting ? "Sending..." : "Submit review"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
